@@ -1,0 +1,82 @@
+"""Application configuration using Pydantic Settings."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Resolve backend/ directory reliably regardless of where uvicorn or pytest is launched.
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
+DEFAULT_ENV_FILE = BACKEND_DIR / ".env"
+
+
+class Settings(BaseSettings):
+    """Centralized, environment-driven configuration for IQBAL AI."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(DEFAULT_ENV_FILE),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=True,
+    )
+
+    # Application
+    APP_ENV: Literal["development", "staging", "production"] = "development"
+    APP_NAME: str = "IQBAL AI"
+    API_V1_PREFIX: str = "/api/v1"
+    LOG_LEVEL: str = "INFO"
+    CORS_ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # MongoDB (PyMongo AsyncMongoClient)
+    MONGODB_URI: str = Field(default="mongodb://127.0.0.1:27017", repr=False)
+    MONGODB_DB_NAME: str = "iqbal_ai"
+    MONGODB_SERVER_SELECTION_TIMEOUT_MS: int = 3000
+    MONGODB_CONNECT_TIMEOUT_MS: int = 3000
+
+    # Safety guard: ensure emulator host is never enabled in production
+    FIREBASE_AUTH_EMULATOR_HOST: str = ""
+
+    @field_validator("API_V1_PREFIX")
+    @classmethod
+    def normalize_api_prefix(cls, value: str) -> str:
+        """Ensure API prefix starts with '/' and has no trailing '/'."""
+        cleaned = value.strip()
+        if not cleaned.startswith("/"):
+            cleaned = f"/{cleaned}"
+        return cleaned.rstrip("/") or "/api/v1"
+
+    @model_validator(mode="after")
+    def validate_production_safety(self) -> "Settings":
+        """Block insecure emulator and wildcard/empty CORS settings in production."""
+        if self.APP_ENV == "production":
+            if self.FIREBASE_AUTH_EMULATOR_HOST.strip():
+                raise ValueError(
+                    "FIREBASE_AUTH_EMULATOR_HOST must not be set in production."
+                )
+            origins = self.cors_origins_list
+            if not origins:
+                raise ValueError(
+                    "CORS_ALLOWED_ORIGINS must not be empty in production."
+                )
+            if "*" in origins:
+                raise ValueError(
+                    "CORS_ALLOWED_ORIGINS must not contain wildcard '*' in production."
+                )
+        return self
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse comma-separated CORS origins into a clean list."""
+        return [
+            origin.strip()
+            for origin in self.CORS_ALLOWED_ORIGINS.split(",")
+            if origin.strip()
+        ]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached Settings instance."""
+    return Settings()

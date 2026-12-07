@@ -6,10 +6,9 @@ build-backend = "setuptools.build_meta"
 name = "iqbal-ai-backend"
 version = "0.1.0"
 description = "IQBAL AI — Personal Digital Twin Backend (FastAPI Modular Monolith)"
-readme = "../README.md"
 requires-python = ">=3.14,<3.15"
 
-# Verified Python 3.14.2 Windows (cp314-win_amd64 / py3-none-any) dependencies.
+# Milestone 1.2 core dependencies (verified Python 3.14.2 Windows wheels).
 # Do NOT add deprecated `motor` or `google-generativeai`.
 dependencies = [
     "fastapi>=0.165.2,<0.166.0",
@@ -17,8 +16,6 @@ dependencies = [
     "pydantic>=2.14.4,<3.0.0",
     "pydantic-settings>=2.16.4,<3.0.0",
     "pymongo>=4.20.2,<5.0.0",
-    "firebase-admin>=7.8.0,<8.0.0",
-    "google-genai>=3.7.0,<4.0.0",
 ]
 
 [project.optional-dependencies]
@@ -27,10 +24,25 @@ dev = [
     "pytest-asyncio>=1.5.0,<2.0.0",
     "httpx>=0.29.0,<0.30.0",
 ]
+# Future-phase extras (not installed in Milestone 1.2)
+auth = [
+    "firebase-admin>=7.8.0,<8.0.0",
+]
+ai = [
+    "google-genai>=3.7.0,<4.0.0",
+]
 rag = [
     "numpy>=2.5.5,<3.0.0",
 ]
+voice = [
+    "elevenlabs>=2.81.0,<3.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
