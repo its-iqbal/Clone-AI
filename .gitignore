@@ -1,0 +1,70 @@
+# ==============================================================================
+# IQBAL AI — Root .gitignore
+# ==============================================================================
+
+# --- Python Virtual Environments ---
+.venv/
+venv/
+env/
+ENV/
+.virtualenv/
+
+# --- Python Cache, Bytecode & Test Artifacts ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Secrets & Environment Files ---
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.env.local
+
+# --- Service Accounts, Keys & Credentials ---
+*service-account*.json
+*service_account*.json
+*firebase-adminsdk*.json
+*firebase*key*.json
+credentials*.json
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# --- Node.js & Frontend Build Outputs ---
+node_modules/
+frontend/node_modules/
+dist/
+build/
+frontend/dist/
+frontend/build/
+.vite/
+*.tsbuildinfo
+
+# --- Logs, Temp Files & Local Backups ---
+*.log
+logs/
+tmp/
+temp/
+backups/
+*.bak
+*.dump
+
+# --- IDE & OS Specific Files ---
+.vscode/
+.idea/
+*.swp
+*.swo
+.gemini/
+.DS_Store
+Thumbs.db
+desktop.ini
