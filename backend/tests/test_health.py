@@ -236,19 +236,47 @@ async def test_database_manager_ping_handles_missing_client_and_errors() -> None
 def test_production_rejects_wildcard_and_empty_cors_origins() -> None:
     """Production settings reject '*' or empty CORS origins but allow explicit ones."""
     with pytest.raises(ValueError, match="wildcard"):
-        Settings(APP_ENV="production", CORS_ALLOWED_ORIGINS="*")
+        Settings(
+            APP_ENV="production",
+            FIREBASE_PROJECT_ID="iqbal-ai-prod",
+            CORS_ALLOWED_ORIGINS="*",
+        )
 
     with pytest.raises(ValueError, match="empty"):
-        Settings(APP_ENV="production", CORS_ALLOWED_ORIGINS="   ")
+        Settings(
+            APP_ENV="production",
+            FIREBASE_PROJECT_ID="iqbal-ai-prod",
+            CORS_ALLOWED_ORIGINS="   ",
+        )
 
     prod_ok = Settings(
         APP_ENV="production",
+        FIREBASE_PROJECT_ID="iqbal-ai-prod",
         CORS_ALLOWED_ORIGINS="https://iqbal-ai.example.com,https://admin.example.com",
     )
     assert prod_ok.cors_origins_list == [
         "https://iqbal-ai.example.com",
         "https://admin.example.com",
     ]
+
+
+def test_production_rejects_local_and_missing_firebase_project_id() -> None:
+    """Production rejects default/empty FIREBASE_PROJECT_ID; dev accepts default."""
+    with pytest.raises(ValueError, match="FIREBASE_PROJECT_ID"):
+        Settings(
+            APP_ENV="production",
+            CORS_ALLOWED_ORIGINS="https://iqbal-ai.example.com",
+        )
+
+    with pytest.raises(ValueError, match="FIREBASE_PROJECT_ID"):
+        Settings(
+            APP_ENV="production",
+            FIREBASE_PROJECT_ID="   ",
+            CORS_ALLOWED_ORIGINS="https://iqbal-ai.example.com",
+        )
+
+    dev_ok = Settings(APP_ENV="development")
+    assert dev_ok.FIREBASE_PROJECT_ID == "iqbal-ai-local"
 
 
 async def test_settings_override_honored_by_lifespan_and_health(

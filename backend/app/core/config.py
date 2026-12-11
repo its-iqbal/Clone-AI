@@ -35,8 +35,11 @@ class Settings(BaseSettings):
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: int = 3000
     MONGODB_CONNECT_TIMEOUT_MS: int = 3000
 
+    # Firebase Authentication & One-Time Owner Bootstrap
+    FIREBASE_PROJECT_ID: str = "iqbal-ai-local"
     # Safety guard: ensure emulator host is never enabled in production
     FIREBASE_AUTH_EMULATOR_HOST: str = ""
+    BOOTSTRAP_OWNER_FIREBASE_UID: str = ""
 
     @field_validator("API_V1_PREFIX")
     @classmethod
@@ -49,11 +52,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_safety(self) -> "Settings":
-        """Block insecure emulator and wildcard/empty CORS settings in production."""
+        """Block insecure emulator, project ID, and CORS settings in production."""
         if self.APP_ENV == "production":
             if self.FIREBASE_AUTH_EMULATOR_HOST.strip():
                 raise ValueError(
                     "FIREBASE_AUTH_EMULATOR_HOST must not be set in production."
+                )
+            project_id = self.FIREBASE_PROJECT_ID.strip()
+            if not project_id or project_id == "iqbal-ai-local":
+                raise ValueError(
+                    "FIREBASE_PROJECT_ID must be explicitly configured (cannot be empty or 'iqbal-ai-local') in production."
                 )
             origins = self.cors_origins_list
             if not origins:

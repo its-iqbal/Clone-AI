@@ -16,6 +16,8 @@ from app.core.logging import (
     correlation_id_ctx,
     validate_correlation_id,
 )
+from app.modules.audit.router import audit_router
+from app.modules.auth.router import auth_router, users_router
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +76,9 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(health_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(users_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(audit_router, prefix=settings.API_V1_PREFIX)
     return app
 
 

@@ -25,3 +25,12 @@ class AuditLogRecord(AuditEventCreate):
     """Serialized audit log document returned to authorized viewers."""
 
     id: str
+
+
+class AuditLogListResponse(BaseModel):
+    """Paginated audit log query response."""
+
+    items: list[AuditLogRecord]
+    total: int
+    limit: int
+    skip: int

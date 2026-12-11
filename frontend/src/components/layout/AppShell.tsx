@@ -1,9 +1,10 @@
-import { Menu, RefreshCw, X } from "lucide-react";
+import { LogOut, Menu, RefreshCw, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { NAV_ITEMS } from "../../data/navigation";
-import type { SystemHealthSnapshot } from "../../types/api";
+import type { SystemHealthSnapshot, UserProfile } from "../../types/api";
 import { Wordmark } from "../brand/Wordmark";
+import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { StatusIndicator } from "../ui/StatusIndicator";
 
@@ -11,6 +12,8 @@ interface AppShellProps {
   health: SystemHealthSnapshot;
   isRefreshing: boolean;
   onRefreshHealth: () => void;
+  user: UserProfile | null;
+  onLogout: () => void;
   children: ReactNode;
 }
 
@@ -18,13 +21,19 @@ export function AppShell({
   health,
   isRefreshing,
   onRefreshHealth,
+  user,
+  onLogout,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const visibleNavItems = user
+    ? NAV_ITEMS.filter((item) => item.allowedRoles.includes(user.role))
+    : [];
+
   const renderNavLinks = (onNavigate?: () => void) => (
     <nav aria-label="Main navigation" className="space-y-1 px-3 py-4">
-      {NAV_ITEMS.map((item) => {
+      {visibleNavItems.map((item) => {
         const Icon = item.icon;
         return (
           <NavLink
@@ -66,6 +75,43 @@ export function AppShell({
     </nav>
   );
 
+  const renderAccountFooter = (onAction?: () => void) => (
+    <div className="border-t border-slate-200 px-4 py-3.5">
+      {user ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-slate-800">
+                {user.display_name}
+              </p>
+              <p className="truncate text-[11px] text-slate-500">
+                {user.email}
+              </p>
+            </div>
+            <Badge variant="cyan">{user.role}</Badge>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              onAction?.();
+              onLogout();
+            }}
+            className="w-full py-1.5 text-xs"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Sign out</span>
+          </Button>
+        </div>
+      ) : (
+        <div className="text-xs text-slate-500">
+          <p className="font-medium text-slate-700">Milestone 1.4</p>
+          <p>Authentication &amp; RBAC</p>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
       {/* Desktop sidebar */}
@@ -74,10 +120,7 @@ export function AppShell({
           <Wordmark />
         </div>
         <div className="flex-1 overflow-y-auto">{renderNavLinks()}</div>
-        <div className="border-t border-slate-200 px-5 py-3.5 text-xs text-slate-500">
-          <p className="font-medium text-slate-700">Milestone 1.3</p>
-          <p>Foundation &amp; Health Integration</p>
-        </div>
+        {renderAccountFooter()}
       </aside>
 
       {/* Mobile drawer */}
@@ -107,6 +150,7 @@ export function AppShell({
             <div className="flex-1 overflow-y-auto">
               {renderNavLinks(() => setMobileOpen(false))}
             </div>
+            {renderAccountFooter(() => setMobileOpen(false))}
           </div>
         </div>
       )}

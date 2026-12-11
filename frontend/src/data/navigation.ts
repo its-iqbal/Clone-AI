@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import type { UserRole } from "../types/api";
 
 export interface NavItemConfig {
   id: string;
@@ -19,6 +20,7 @@ export interface NavItemConfig {
   icon: LucideIcon;
   status: "live" | "preview" | "planned";
   milestone: string;
+  allowedRoles: UserRole[];
   summary: string;
   plannedCapabilities?: string[];
 }
@@ -30,7 +32,8 @@ export const NAV_ITEMS: NavItemConfig[] = [
     path: "/",
     icon: LayoutDashboard,
     status: "live",
-    milestone: "Milestone 1.3",
+    milestone: "Milestone 1.4",
+    allowedRoles: ["OWNER", "TRUSTED", "GUEST", "REVIEWER"],
     summary: "System health, backend connectivity, and module readiness.",
   },
   {
@@ -40,6 +43,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     icon: MessageSquare,
     status: "preview",
     milestone: "Milestone 1.5",
+    allowedRoles: ["OWNER", "TRUSTED", "GUEST", "REVIEWER"],
     summary: "Authenticated text chat interface powered by Google Gemini.",
   },
   {
@@ -49,6 +53,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     icon: Sparkles,
     status: "planned",
     milestone: "Phase 2",
+    allowedRoles: ["OWNER", "TRUSTED"],
     summary:
       "Versioned communication style, core values, tone-by-role rules, and epistemic guardrails.",
     plannedCapabilities: [
@@ -64,6 +69,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     icon: BookOpen,
     status: "planned",
     milestone: "Phase 2",
+    allowedRoles: ["OWNER", "TRUSTED"],
     summary:
       "Personal document ingestion, deterministic chunking, and scope-filtered RAG retrieval.",
     plannedCapabilities: [
@@ -79,6 +85,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     icon: Brain,
     status: "planned",
     milestone: "Phase 3",
+    allowedRoles: ["OWNER", "TRUSTED"],
     summary:
       "Hybrid working, episodic, and semantic long-term memory with owner approval gates.",
     plannedCapabilities: [
@@ -94,6 +101,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     icon: AudioLines,
     status: "planned",
     milestone: "Phase 4",
+    allowedRoles: ["OWNER", "TRUSTED"],
     summary:
       "Replaceable Speech-to-Text, Text-to-Speech, and async AI avatar rendering.",
     plannedCapabilities: [
@@ -109,6 +117,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     icon: Bot,
     status: "planned",
     milestone: "Phase 5",
+    allowedRoles: ["OWNER", "TRUSTED"],
     summary:
       "Safe AI task execution starting with knowledge search, summarization, and drafting.",
     plannedCapabilities: [
@@ -122,30 +131,22 @@ export const NAV_ITEMS: NavItemConfig[] = [
     label: "Users & Permissions",
     path: "/users",
     icon: ShieldCheck,
-    status: "planned",
+    status: "live",
     milestone: "Milestone 1.4",
+    allowedRoles: ["OWNER"],
     summary:
-      "Firebase Authentication integration, server-side RBAC roles, and visibility scopes.",
-    plannedCapabilities: [
-      "Server-resolved OWNER, TRUSTED, GUEST, and REVIEWER roles",
-      "Secure one-time OWNER bootstrap locked after initial owner setup",
-      "Per-user scope and voice/avatar permission management",
-    ],
+      "OWNER-only user provisioning, server-side RBAC roles, and account activation.",
   },
   {
     id: "audit",
     label: "Audit Logs",
     path: "/audit",
     icon: FileCheck2,
-    status: "planned",
-    milestone: "Milestone 1.4 / Phase 2",
+    status: "live",
+    milestone: "Milestone 1.4",
+    allowedRoles: ["OWNER", "REVIEWER"],
     summary:
-      "Immutable, append-only security and operational event log viewer for authorized roles.",
-    plannedCapabilities: [
-      "Tracks logins, scope denials, memory confirmations, and agent executions",
-      "Protected by collection-scoped MongoDB permissions (insert/find only)",
-      "Correlation ID search across backend requests",
-    ],
+      "Immutable, append-only security and operational event log viewer.",
   },
   {
     id: "settings",
@@ -154,6 +155,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     icon: Settings,
     status: "planned",
     milestone: "Milestone 1.4+",
+    allowedRoles: ["OWNER", "TRUSTED", "GUEST", "REVIEWER"],
     summary:
       "Runtime environment overview, provider configuration, and owner consent controls.",
     plannedCapabilities: [
