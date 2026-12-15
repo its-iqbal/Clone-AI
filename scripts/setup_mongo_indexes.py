@@ -89,6 +89,37 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, Any]]) -> None:
     # via MongoDB's built-in unique `_id_` index; touch collection safely on setup.
     _ = db["personality_state"]
 
+    document_chunks = db["document_chunks"]
+    await document_chunks.create_index(
+        [("document_id", ASCENDING), ("chunk_index", ASCENDING)],
+        name="uniq_chunk_doc_index",
+        unique=True,
+    )
+    await document_chunks.create_index(
+        [("visibility_scope", ASCENDING), ("document_id", ASCENDING)],
+        name="idx_chunks_scope_doc",
+    )
+    await document_chunks.create_index(
+        [
+            ("embedding_model", ASCENDING),
+            ("embedding_model_version", ASCENDING),
+            ("embedding_dimensions", ASCENDING),
+            ("visibility_scope", ASCENDING),
+        ],
+        name="idx_chunks_model_ver_dim_scope",
+    )
+    await document_chunks.create_index(
+        [
+            ("embedding_model", ASCENDING),
+            ("embedding_model_version", ASCENDING),
+            ("embedding_dimensions", ASCENDING),
+            ("created_at", DESCENDING),
+            ("_id", DESCENDING),
+            ("visibility_scope", ASCENDING),
+        ],
+        name="idx_chunks_model_ver_dim_created_scope",
+    )
+
 
 async def setup_indexes() -> None:
     """Connect to MongoDB and verify all indexes."""
@@ -103,7 +134,8 @@ async def setup_indexes() -> None:
             f"Indexes verified on database '{settings.MONGODB_DB_NAME}' "
             "(audit_logs, users [with uniq_single_owner], owner_consent_policies, "
             "conversations, messages, personality_profiles [with uniq_personality_version], "
-            "personality_state [singleton _id pointer])."
+            "personality_state [singleton _id pointer], "
+            "document_chunks [with uniq_chunk_doc_index, idx_chunks_scope_doc, idx_chunks_model_ver_dim_scope, idx_chunks_model_ver_dim_created_scope])."
         )
         print(
             "\nProduction DB Role Reminder (Additive Privilege Rule):\n"

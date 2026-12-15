@@ -47,6 +47,16 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0, le=300.0)
     LLM_MAX_HISTORY_MESSAGES: int = Field(default=20, ge=1, le=100)
 
+    # Configurable Embedding & Local RAG Retrieval (MongoDB + NumPy)
+    EMBEDDING_MODEL: str = "gemini-embedding-001"
+    EMBEDDING_MODEL_VERSION: str = "1"
+    EMBEDDING_DIMENSIONS: int = Field(default=768, ge=64, le=4096)
+    EMBEDDING_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0, le=300.0)
+    EMBEDDING_BATCH_SIZE: int = Field(default=32, ge=1, le=100)
+    RAG_TOP_K: int = Field(default=5, ge=1, le=50)
+    RAG_MIN_SIMILARITY_SCORE: float = Field(default=0.25, ge=-1.0, le=1.0)
+    RAG_MAX_CANDIDATE_CHUNKS: int = Field(default=5000, ge=100, le=50000)
+
     # Local per-user chat rate safeguard (full distributed limiting in Phase 5)
     CHAT_RATE_LIMIT_REQUESTS: int = Field(default=20, ge=1, le=1000)
     CHAT_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
@@ -67,6 +77,15 @@ class Settings(BaseSettings):
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("LLM_MODEL must not be empty.")
+        return cleaned
+
+    @field_validator("EMBEDDING_MODEL", "EMBEDDING_MODEL_VERSION")
+    @classmethod
+    def validate_non_empty_embedding_setting(cls, value: str, info) -> str:
+        """Ensure embedding model identifier and version are non-empty."""
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError(f"{info.field_name} must not be empty.")
         return cleaned
 
     @model_validator(mode="after")
