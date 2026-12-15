@@ -227,7 +227,9 @@ export function ChatPage({ health }: ChatPageProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isAuthError, setIsAuthError] = useState(false);
 
-  const loadSeqRef = useRef(0);
+  const conversationsSeqRef = useRef(0);
+  const historySeqRef = useRef(0);
+  const submitSeqRef = useRef(0);
   const activeUserIdRef = useRef<string | undefined>(userId);
   const previousUserIdRef = useRef<string | undefined>(userId);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -263,7 +265,7 @@ export function ChatPage({ health }: ChatPageProps) {
 
   const loadHistory = useCallback(
     async (conversationId: string, expectedUserId: string | undefined) => {
-      const seq = ++loadSeqRef.current;
+      const seq = ++historySeqRef.current;
       setIsLoadingMessages(true);
       setErrorMessage(null);
       setIsAuthError(false);
@@ -271,7 +273,7 @@ export function ChatPage({ health }: ChatPageProps) {
       try {
         let token = await resolveToken(false);
         if (
-          seq !== loadSeqRef.current ||
+          seq !== historySeqRef.current ||
           activeUserIdRef.current !== expectedUserId
         ) {
           return;
@@ -291,7 +293,7 @@ export function ChatPage({ health }: ChatPageProps) {
           { limit: 100, skip: 0 }
         );
         if (
-          seq !== loadSeqRef.current ||
+          seq !== historySeqRef.current ||
           activeUserIdRef.current !== expectedUserId
         ) {
           return;
@@ -301,7 +303,7 @@ export function ChatPage({ health }: ChatPageProps) {
         if (res.statusCode === 401) {
           const freshToken = await resolveToken(true);
           if (
-            seq !== loadSeqRef.current ||
+            seq !== historySeqRef.current ||
             activeUserIdRef.current !== expectedUserId
           ) {
             return;
@@ -313,7 +315,7 @@ export function ChatPage({ health }: ChatPageProps) {
               { limit: 100, skip: 0 }
             );
             if (
-              seq !== loadSeqRef.current ||
+              seq !== historySeqRef.current ||
               activeUserIdRef.current !== expectedUserId
             ) {
               return;
@@ -345,14 +347,14 @@ export function ChatPage({ health }: ChatPageProps) {
         });
       } catch {
         if (
-          seq === loadSeqRef.current &&
+          seq === historySeqRef.current &&
           activeUserIdRef.current === expectedUserId
         ) {
           setErrorMessage("Unable to load conversation history.");
         }
       } finally {
         if (
-          seq === loadSeqRef.current &&
+          seq === historySeqRef.current &&
           activeUserIdRef.current === expectedUserId
         ) {
           setIsLoadingMessages(false);
@@ -365,9 +367,12 @@ export function ChatPage({ health }: ChatPageProps) {
   const loadConversations = useCallback(
     async (options: { preserveError?: boolean } = {}) => {
       const targetUserId = activeUserIdRef.current;
-      const seq = ++loadSeqRef.current;
+      const seq = ++conversationsSeqRef.current;
+      const initialHistorySeq = historySeqRef.current;
 
       if (!targetUserId) {
+        historySeqRef.current += 1;
+        submitSeqRef.current += 1;
         setConversations([]);
         setMessages([]);
         setActiveConversationId(null);
@@ -385,7 +390,7 @@ export function ChatPage({ health }: ChatPageProps) {
       try {
         let token = await resolveToken(false);
         if (
-          seq !== loadSeqRef.current ||
+          seq !== conversationsSeqRef.current ||
           activeUserIdRef.current !== targetUserId
         ) {
           return;
@@ -404,7 +409,7 @@ export function ChatPage({ health }: ChatPageProps) {
           skip: 0,
         });
         if (
-          seq !== loadSeqRef.current ||
+          seq !== conversationsSeqRef.current ||
           activeUserIdRef.current !== targetUserId
         ) {
           return;
@@ -414,7 +419,7 @@ export function ChatPage({ health }: ChatPageProps) {
         if (res.statusCode === 401) {
           const freshToken = await resolveToken(true);
           if (
-            seq !== loadSeqRef.current ||
+            seq !== conversationsSeqRef.current ||
             activeUserIdRef.current !== targetUserId
           ) {
             return;
@@ -425,7 +430,7 @@ export function ChatPage({ health }: ChatPageProps) {
               skip: 0,
             });
             if (
-              seq !== loadSeqRef.current ||
+              seq !== conversationsSeqRef.current ||
               activeUserIdRef.current !== targetUserId
             ) {
               return;
@@ -448,20 +453,22 @@ export function ChatPage({ health }: ChatPageProps) {
         const loaded = res.data.items;
         setConversations(loaded);
 
-        const storedId = readStoredConversationId(targetUserId);
-        if (storedId && loaded.some((c) => c.id === storedId)) {
-          setActiveConversationId(storedId);
-          void loadHistory(storedId, targetUserId);
-        } else {
-          if (storedId) {
-            writeStoredConversationId(targetUserId, null);
+        if (historySeqRef.current === initialHistorySeq) {
+          const storedId = readStoredConversationId(targetUserId);
+          if (storedId && loaded.some((c) => c.id === storedId)) {
+            setActiveConversationId(storedId);
+            void loadHistory(storedId, targetUserId);
+          } else {
+            if (storedId) {
+              writeStoredConversationId(targetUserId, null);
+            }
+            setActiveConversationId(null);
+            setMessages([]);
           }
-          setActiveConversationId(null);
-          setMessages([]);
         }
       } catch {
         if (
-          seq === loadSeqRef.current &&
+          seq === conversationsSeqRef.current &&
           activeUserIdRef.current === targetUserId &&
           !options.preserveError
         ) {
@@ -469,7 +476,7 @@ export function ChatPage({ health }: ChatPageProps) {
         }
       } finally {
         if (
-          seq === loadSeqRef.current &&
+          seq === conversationsSeqRef.current &&
           activeUserIdRef.current === targetUserId
         ) {
           setIsLoadingConversations(false);
@@ -485,7 +492,9 @@ export function ChatPage({ health }: ChatPageProps) {
 
     if (userChanged) {
       previousUserIdRef.current = userId;
-      loadSeqRef.current += 1;
+      conversationsSeqRef.current += 1;
+      historySeqRef.current += 1;
+      submitSeqRef.current += 1;
       setConversations([]);
       setMessages([]);
       setActiveConversationId(readStoredConversationId(userId));
@@ -512,7 +521,7 @@ export function ChatPage({ health }: ChatPageProps) {
 
   const handleNewChat = () => {
     if (isSubmitting) return;
-    loadSeqRef.current += 1;
+    historySeqRef.current += 1;
     setIsLoadingMessages(false);
     setActiveConversationId(null);
     writeStoredConversationId(userId, null);
@@ -541,7 +550,8 @@ export function ChatPage({ health }: ChatPageProps) {
     }
 
     const expectedUserId = userId;
-    const submitSeq = ++loadSeqRef.current;
+    const submitSeq = ++submitSeqRef.current;
+    historySeqRef.current += 1;
     setErrorMessage(null);
     setIsAuthError(false);
     setIsSubmitting(true);
@@ -550,7 +560,7 @@ export function ChatPage({ health }: ChatPageProps) {
       const token = await resolveToken(false);
       if (
         activeUserIdRef.current !== expectedUserId ||
-        submitSeq !== loadSeqRef.current
+        submitSeq !== submitSeqRef.current
       ) {
         return;
       }
@@ -571,7 +581,7 @@ export function ChatPage({ health }: ChatPageProps) {
       const res = await apiClient.sendChatMessage(token, payload);
       if (
         activeUserIdRef.current !== expectedUserId ||
-        submitSeq !== loadSeqRef.current
+        submitSeq !== submitSeqRef.current
       ) {
         return;
       }
@@ -605,14 +615,14 @@ export function ChatPage({ health }: ChatPageProps) {
     } catch {
       if (
         activeUserIdRef.current === expectedUserId &&
-        submitSeq === loadSeqRef.current
+        submitSeq === submitSeqRef.current
       ) {
         setErrorMessage("Unable to complete chat request.");
       }
     } finally {
       if (
         activeUserIdRef.current === expectedUserId &&
-        submitSeq === loadSeqRef.current
+        submitSeq === submitSeqRef.current
       ) {
         setIsSubmitting(false);
       }

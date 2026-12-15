@@ -12,11 +12,13 @@ import { apiClient } from "../services/apiClient";
 import type {
   ApiResult,
   ChatMessageRecord,
+  ConversationListResponse,
   ConversationSummary,
   MessageListResponse,
   SystemHealthSnapshot,
   UserRole,
 } from "../types/api";
+import { writeStoredConversationId } from "../utils/chatStorage";
 import { ChatPage } from "./ChatPage";
 
 const HEALTH_OK: SystemHealthSnapshot = {
@@ -866,5 +868,202 @@ describe("ChatPage", () => {
     expect(
       await screen.findByText(/unexpected or incomplete response/i)
     ).toBeInTheDocument();
+  });
+
+  it("clears conversation loading indicator when restoring a stored conversation on mount", async () => {
+    const conv1 = makeConversation({
+      id: "conv-stored-1",
+      title: "First Saved Thread",
+    });
+    const conv2 = makeConversation({
+      id: "conv-stored-2",
+      title: "Second Saved Thread",
+    });
+    const conv3 = makeConversation({
+      id: "conv-stored-3",
+      title: "Third Saved Thread",
+    });
+
+    writeStoredConversationId("user-owner", conv2.id);
+
+    vi.spyOn(apiClient, "listConversations").mockResolvedValueOnce({
+      ok: true,
+      statusCode: 200,
+      data: {
+        items: [conv1, conv2, conv3],
+        total: 3,
+        limit: 50,
+        skip: 0,
+      },
+      correlationId: "cid-conv-3",
+      errorMessage: null,
+    });
+
+    vi.spyOn(apiClient, "listConversationMessages").mockResolvedValueOnce({
+      ok: true,
+      statusCode: 200,
+      data: {
+        conversation: conv2,
+        items: [
+          makeMessage({
+            id: "stored-u1",
+            conversation_id: conv2.id,
+            sender: "USER",
+            content: "Restored user prompt",
+          }),
+          makeMessage({
+            id: "stored-a1",
+            conversation_id: conv2.id,
+            sender: "TWIN",
+            content: "Restored Gemini answer",
+            epistemic_tier: "AI_INFERENCE",
+          }),
+        ],
+        total: 2,
+        limit: 100,
+        skip: 0,
+      },
+      correlationId: "cid-hist-2",
+      errorMessage: null,
+    });
+
+    renderChatPage();
+
+    expect(
+      await screen.findByText("Restored Gemini answer")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Restored user prompt")).toBeInTheDocument();
+
+    const sidebar = screen.getByLabelText(/Conversation history list/i);
+    expect(
+      within(sidebar).queryByText(/Loading conversations\.\.\./i)
+    ).not.toBeInTheDocument();
+    expect(within(sidebar).getByText("First Saved Thread")).toBeInTheDocument();
+    expect(
+      within(sidebar).getByText("Second Saved Thread")
+    ).toBeInTheDocument();
+    expect(within(sidebar).getByText("Third Saved Thread")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Refresh/i })).toBeEnabled();
+  });
+
+  it("does not leave conversation loading stuck when New Chat is clicked mid-load", async () => {
+    const conv1 = makeConversation({
+      id: "conv-inflight-1",
+      title: "Previously Stored Chat",
+    });
+    writeStoredConversationId("user-owner", conv1.id);
+
+    const deferredList = createDeferred<ApiResult<ConversationListResponse>>();
+    vi.spyOn(apiClient, "listConversations").mockReturnValueOnce(
+      deferredList.promise
+    );
+    const historySpy = vi.spyOn(apiClient, "listConversationMessages");
+
+    renderChatPage();
+    expect(screen.getByText(/Loading conversations\.\.\./i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /New Chat/i }));
+
+    await act(async () => {
+      deferredList.resolve({
+        ok: true,
+        statusCode: 200,
+        data: {
+          items: [conv1],
+          total: 1,
+          limit: 50,
+          skip: 0,
+        },
+        correlationId: "cid-inflight",
+        errorMessage: null,
+      });
+    });
+
+    const sidebar = screen.getByLabelText(/Conversation history list/i);
+    expect(
+      await within(sidebar).findByText("Previously Stored Chat")
+    ).toBeInTheDocument();
+    expect(
+      within(sidebar).queryByText(/Loading conversations\.\.\./i)
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Refresh/i })).toBeEnabled();
+    expect(historySpy).not.toHaveBeenCalled();
+    expect(screen.getByText("New Conversation")).toBeInTheDocument();
+  });
+
+  it("clears submitting state after a 403 error triggers conversation refresh", async () => {
+    const conv1 = makeConversation({
+      id: "conv-403-refresh",
+      title: "Shared Thread",
+    });
+
+    const listSpy = vi
+      .spyOn(apiClient, "listConversations")
+      .mockResolvedValueOnce({
+        ok: true,
+        statusCode: 200,
+        data: { items: [conv1], total: 1, limit: 50, skip: 0 },
+        correlationId: "cid-init",
+        errorMessage: null,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        statusCode: 200,
+        data: { items: [], total: 0, limit: 50, skip: 0 },
+        correlationId: "cid-refresh-403",
+        errorMessage: null,
+      });
+
+    vi.spyOn(apiClient, "listConversationMessages").mockResolvedValueOnce({
+      ok: true,
+      statusCode: 200,
+      data: {
+        conversation: conv1,
+        items: [
+          makeMessage({
+            id: "msg-existing",
+            conversation_id: conv1.id,
+            sender: "USER",
+            content: "Initial message",
+          }),
+        ],
+        total: 1,
+        limit: 100,
+        skip: 0,
+      },
+      correlationId: "cid-hist",
+      errorMessage: null,
+    });
+
+    vi.spyOn(apiClient, "sendChatMessage").mockResolvedValueOnce({
+      ok: false,
+      statusCode: 403,
+      data: null,
+      correlationId: "cid-403",
+      errorMessage: "Permission denied.",
+    });
+
+    renderChatPage();
+    fireEvent.click(await screen.findByText("Shared Thread"));
+    expect(await screen.findByText("Initial message")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Message IQBAL AI/i), {
+      target: { value: "Attempt post" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Send/i }));
+
+    expect(
+      await screen.findByText(/do not have permission/i)
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenCalledTimes(2);
+    });
+
+    expect(screen.queryByText(/Sending\.\.\./i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Send$/i })).toBeEnabled();
+    expect(
+      screen.queryByText(/Loading conversations\.\.\./i)
+    ).not.toBeInTheDocument();
   });
 });
