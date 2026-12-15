@@ -41,6 +41,16 @@ class Settings(BaseSettings):
     FIREBASE_AUTH_EMULATOR_HOST: str = ""
     BOOTSTRAP_OWNER_FIREBASE_UID: str = ""
 
+    # Google Gemini API (google-genai)
+    GEMINI_API_KEY: str = Field(default="", repr=False)
+    LLM_MODEL: str = "gemini-3.5-flash-lite"
+    LLM_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0, le=300.0)
+    LLM_MAX_HISTORY_MESSAGES: int = Field(default=20, ge=1, le=100)
+
+    # Local per-user chat rate safeguard (full distributed limiting in Phase 5)
+    CHAT_RATE_LIMIT_REQUESTS: int = Field(default=20, ge=1, le=1000)
+    CHAT_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
+
     @field_validator("API_V1_PREFIX")
     @classmethod
     def normalize_api_prefix(cls, value: str) -> str:
@@ -49,6 +59,15 @@ class Settings(BaseSettings):
         if not cleaned.startswith("/"):
             cleaned = f"/{cleaned}"
         return cleaned.rstrip("/") or "/api/v1"
+
+    @field_validator("LLM_MODEL")
+    @classmethod
+    def validate_llm_model(cls, value: str) -> str:
+        """Ensure LLM_MODEL is non-empty after stripping whitespace."""
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("LLM_MODEL must not be empty.")
+        return cleaned
 
     @model_validator(mode="after")
     def validate_production_safety(self) -> "Settings":

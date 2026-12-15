@@ -54,6 +54,31 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, Any]]) -> None:
         [("policy_key", ASCENDING)], name="uniq_policy_key", unique=True
     )
 
+    conversations = db["conversations"]
+    await conversations.create_index(
+        [
+            ("user_id", ASCENDING),
+            ("visibility_scope", ASCENDING),
+            ("updated_at", DESCENDING),
+        ],
+        name="idx_conversations_owner_scope_updated",
+    )
+    await conversations.create_index(
+        [("shared_with_user_ids", ASCENDING)],
+        name="idx_conversations_shared_with",
+    )
+
+    messages = db["messages"]
+    await messages.create_index(
+        [
+            ("conversation_id", ASCENDING),
+            ("user_id", ASCENDING),
+            ("visibility_scope", ASCENDING),
+            ("created_at", ASCENDING),
+        ],
+        name="idx_messages_conv_owner_scope_created",
+    )
+
 
 async def setup_indexes() -> None:
     """Connect to MongoDB and verify all indexes."""
@@ -66,7 +91,8 @@ async def setup_indexes() -> None:
         await ensure_indexes(db_manager.database)
         print(
             f"Indexes verified on database '{settings.MONGODB_DB_NAME}' "
-            "(audit_logs, users [with uniq_single_owner], owner_consent_policies)."
+            "(audit_logs, users [with uniq_single_owner], owner_consent_policies, "
+            "conversations, messages)."
         )
         print(
             "\nProduction DB Role Reminder (Additive Privilege Rule):\n"

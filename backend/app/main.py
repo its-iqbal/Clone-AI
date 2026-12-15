@@ -18,6 +18,7 @@ from app.core.logging import (
 )
 from app.modules.audit.router import audit_router
 from app.modules.auth.router import auth_router, users_router
+from app.modules.intelligence.router import chat_router, conversations_router
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
     app.include_router(users_router, prefix=settings.API_V1_PREFIX)
     app.include_router(audit_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(chat_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(conversations_router, prefix=settings.API_V1_PREFIX)
     return app
 
 

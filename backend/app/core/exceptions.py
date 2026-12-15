@@ -3,6 +3,7 @@
 import logging
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
@@ -23,7 +24,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={
                 "detail": "Request validation failed.",
-                "errors": exc.errors(),
+                "errors": jsonable_encoder(exc.errors()),
                 "correlation_id": correlation_id_ctx.get("-"),
             },
         )
