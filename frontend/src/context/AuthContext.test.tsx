@@ -7,7 +7,7 @@ import * as firebaseService from "../services/firebase";
 import { AuthProvider } from "./AuthContext";
 
 function AuthProbe() {
-  const { status, user, errorMessage, logout } = useAuth();
+  const { status, user, errorMessage, logout, getAccessToken } = useAuth();
   return (
     <div>
       <span data-testid="status">{status}</span>
@@ -15,6 +15,9 @@ function AuthProbe() {
       <span data-testid="err">{errorMessage ?? "none"}</span>
       <button type="button" onClick={() => void logout()}>
         Logout
+      </button>
+      <button type="button" onClick={() => void getAccessToken(true)}>
+        FetchToken
       </button>
     </div>
   );
@@ -73,12 +76,16 @@ describe("AuthProvider", () => {
     });
     expect(meSpy).toHaveBeenCalledWith("emulator-jwt-123");
 
-    // Simulate logout clearing state
+    // Seed per-user chat sessionStorage and verify logout removes it cleanly
+    window.sessionStorage.setItem("iqbal_ai_active_conv_u1", "conv-123");
+
+    // Simulate logout clearing state and chat sessionStorage
     await act(async () => {
       screen.getByRole("button", { name: "Logout" }).click();
     });
     expect(screen.getByTestId("status")).toHaveTextContent("unauthenticated");
     expect(screen.getByTestId("role")).toHaveTextContent("none");
+    expect(window.sessionStorage.getItem("iqbal_ai_active_conv_u1")).toBeNull();
 
     // Simulate 403 unprovisioned/inactive user
     meSpy.mockResolvedValueOnce({
@@ -97,5 +104,69 @@ describe("AuthProvider", () => {
         "Account is not provisioned for this application."
       );
     });
+  });
+
+  it("returns null safely when Firebase getIdToken rejects during token refresh", async () => {
+    let authCallback: ((user: User | null) => void) | null = null;
+    vi.spyOn(firebaseService, "subscribeAuthState").mockImplementation((cb) => {
+      authCallback = cb;
+      cb(null);
+      return vi.fn();
+    });
+    vi.spyOn(apiClient, "getCurrentUser").mockResolvedValue({
+      ok: true,
+      statusCode: 200,
+      data: {
+        id: "u1",
+        email: "iqbal@example.com",
+        display_name: "Iqbal",
+        role: "OWNER",
+        allowed_scopes: ["PUBLIC", "TRUSTED", "PRIVATE", "CONFIDENTIAL"],
+        can_access_cloned_voice: true,
+        can_access_avatar: true,
+        is_active: true,
+      },
+      correlationId: "cid-1",
+      errorMessage: null,
+    });
+
+    let tokenResult: string | null | undefined = "sentinel";
+    function TokenCheck() {
+      const { getAccessToken } = useAuth();
+      return (
+        <button
+          type="button"
+          onClick={async () => {
+            tokenResult = await getAccessToken(true);
+          }}
+        >
+          CheckToken
+        </button>
+      );
+    }
+
+    render(
+      <AuthProvider>
+        <TokenCheck />
+      </AuthProvider>
+    );
+
+    const mockFbUser = {
+      uid: "fb-owner",
+      getIdToken: vi
+        .fn()
+        .mockResolvedValueOnce("initial-jwt")
+        .mockRejectedValueOnce(new Error("Firebase network error")),
+    } as unknown as User;
+
+    await act(async () => {
+      authCallback?.(mockFbUser);
+    });
+
+    await act(async () => {
+      screen.getByRole("button", { name: "CheckToken" }).click();
+    });
+
+    expect(tokenResult).toBeNull();
   });
 });

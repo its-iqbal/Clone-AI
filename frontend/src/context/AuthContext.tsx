@@ -15,6 +15,7 @@ import {
   subscribeAuthState,
 } from "../services/firebase";
 import type { UserProfile } from "../types/api";
+import { clearAllChatSessionStorage } from "../utils/chatStorage";
 
 export type AuthStatus =
   | "loading"
@@ -133,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     setErrorMessage(null);
+    clearAllChatSessionStorage();
     await signOutUser();
     firebaseUserRef.current = null;
     setUser(null);
@@ -145,7 +147,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!fbUser) {
         return null;
       }
-      return fbUser.getIdToken(forceRefresh);
+      try {
+        return await fbUser.getIdToken(forceRefresh);
+      } catch {
+        return null;
+      }
     },
     []
   );

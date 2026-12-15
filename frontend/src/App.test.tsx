@@ -256,6 +256,13 @@ describe("IQBAL AI Dashboard, Auth & RBAC Navigation", () => {
 
   it("navigates to AI Chat and placeholder pages cleanly for authorized user", async () => {
     mockHealthyBackend();
+    vi.spyOn(apiClient, "listConversations").mockResolvedValue({
+      ok: true,
+      statusCode: 200,
+      data: { items: [], total: 0, limit: 50, skip: 0 },
+      correlationId: "cid-nav-chat",
+      errorMessage: null,
+    });
 
     renderApp("/");
 
@@ -266,7 +273,10 @@ describe("IQBAL AI Dashboard, Auth & RBAC Navigation", () => {
     const nav = screen.getByRole("navigation", { name: /Main navigation/i });
     fireEvent.click(within(nav).getByRole("link", { name: /AI Chat/i }));
     expect(
-      screen.getByText(/AI Chat Not Yet Enabled \(Milestone 1\.5\)/i)
+      await screen.findByText(/Start a conversation with IQBAL AI/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /New Chat/i })
     ).toBeInTheDocument();
 
     fireEvent.click(within(nav).getByRole("link", { name: /Knowledge Base/i }));

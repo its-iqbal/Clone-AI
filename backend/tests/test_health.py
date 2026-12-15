@@ -309,3 +309,28 @@ async def test_settings_override_honored_by_lifespan_and_health(
                 "app": "IQBAL AI Custom",
                 "env": "staging",
             }
+
+
+async def test_cors_exposes_correlation_id_and_retry_after_headers(
+    test_settings: Settings,
+) -> None:
+    """Trusted cross-origin requests expose X-Correlation-ID and Retry-After."""
+    app = create_app(settings_override=test_settings)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://testserver"
+    ) as client:
+        response = await client.get(
+            "/api/v1/health",
+            headers={"Origin": "http://localhost:5173"},
+        )
+
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    exposed = {
+        h.strip().lower()
+        for h in response.headers.get("access-control-expose-headers", "").split(",")
+        if h.strip()
+    }
+    assert "x-correlation-id" in exposed
+    assert "retry-after" in exposed

@@ -157,4 +157,166 @@ describe("apiClient", () => {
       })
     );
   });
+
+  it("sends authenticated chat requests and parses 429 Retry-After headers", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            conversation: {
+              id: "conv-1",
+              user_id: "u-owner",
+              shared_with_user_ids: [],
+              title: "Hello",
+              channel: "TEXT",
+              visibility_scope: "PRIVATE",
+              personality_version: 0,
+              created_at: "2026-12-15T10:00:00Z",
+              updated_at: "2026-12-15T10:00:00Z",
+            },
+            user_message: {
+              id: "m1",
+              conversation_id: "conv-1",
+              user_id: "u-owner",
+              visibility_scope: "PRIVATE",
+              sender: "USER",
+              content: "Hello",
+              epistemic_tier: null,
+              citations: [],
+              attachments: [],
+              created_at: "2026-12-15T10:00:00Z",
+            },
+            assistant_message: {
+              id: "m2",
+              conversation_id: "conv-1",
+              user_id: "u-owner",
+              visibility_scope: "PRIVATE",
+              sender: "TWIN",
+              content: "Hi Iqbal!",
+              epistemic_tier: "AI_INFERENCE",
+              citations: [],
+              attachments: [],
+              created_at: "2026-12-15T10:00:01Z",
+            },
+            model: "gemini-3.5-flash-lite",
+          }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Correlation-ID": "cid-chat-1",
+            },
+          }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ detail: "Rate limit exceeded." }),
+          {
+            status: 429,
+            headers: {
+              "Content-Type": "application/json",
+              "Retry-After": "42",
+              "X-Correlation-ID": "cid-chat-429",
+            },
+          }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const okRes = await apiClient.sendChatMessage("chat-jwt", {
+      message: "Hello",
+      visibility_scope: "PRIVATE",
+    });
+    expect(okRes.ok).toBe(true);
+    expect(okRes.data?.assistant_message.epistemic_tier).toBe("AI_INFERENCE");
+    expect(okRes.correlationId).toBe("cid-chat-1");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:8000/api/v1/chat",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ message: "Hello", visibility_scope: "PRIVATE" }),
+        headers: expect.objectContaining({
+          Authorization: "Bearer chat-jwt",
+          "Content-Type": "application/json",
+        }),
+      })
+    );
+
+    const limitedRes = await apiClient.sendChatMessage("chat-jwt", {
+      conversation_id: "conv-1",
+      message: "Too fast",
+    });
+    expect(limitedRes.ok).toBe(false);
+    expect(limitedRes.statusCode).toBe(429);
+    expect(limitedRes.retryAfterSeconds).toBe(42);
+    expect(limitedRes.correlationId).toBe("cid-chat-429");
+  });
+
+  it("lists conversations, lists messages, and rejects empty/invalid 200 JSON", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ items: [], total: 0, limit: 50, skip: 0 }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ detail: "Forbidden" }),
+          { status: 403, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(new Response("", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const convs = await apiClient.listConversations("tok-1", {
+      limit: 50,
+      skip: 0,
+    });
+    expect(convs.ok).toBe(true);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:8000/api/v1/conversations?limit=50&skip=0",
+      expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({ Authorization: "Bearer tok-1" }),
+      })
+    );
+
+    const msgs = await apiClient.listConversationMessages("tok-1", "conv-99");
+    expect(msgs.ok).toBe(false);
+    expect(msgs.statusCode).toBe(403);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:8000/api/v1/conversations/conv-99/messages",
+      expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({ Authorization: "Bearer tok-1" }),
+      })
+    );
+
+    const emptyOk = await apiClient.sendChatMessage("tok-1", {
+      message: "Hello",
+    });
+    expect(emptyOk.ok).toBe(false);
+    expect(emptyOk.errorMessage).toContain("empty or invalid response");
+  });
+
+  it("handles AbortError timeouts gracefully", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new DOMException("Aborted", "AbortError"))
+    );
+
+    const res = await apiClient.sendChatMessage("tok-timeout", {
+      message: "Hello",
+    });
+    expect(res.ok).toBe(false);
+    expect(res.statusCode).toBeNull();
+    expect(res.errorMessage).toContain("timed out");
+  });
 });

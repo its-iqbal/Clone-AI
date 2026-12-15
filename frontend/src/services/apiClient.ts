@@ -3,8 +3,12 @@ import type {
   ApiResult,
   AuditLogListResponse,
   AuditLogQueryParams,
+  ChatRequestPayload,
+  ChatResponse,
+  ConversationListResponse,
   DatabaseHealthResponse,
   LivenessResponse,
+  MessageListResponse,
   ProvisionUserPayload,
   UpdateUserProfilePayload,
   UpdateUserRolePayload,
@@ -15,6 +19,7 @@ import type {
 
 const API_V1_PREFIX = "/api/v1";
 const DEFAULT_TIMEOUT_MS = 5000;
+const CHAT_TIMEOUT_MS = 35000;
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH";
@@ -33,6 +38,17 @@ function extractErrorDetail(parsedBody: unknown, status: number): string {
     return (parsedBody as { detail: string }).detail;
   }
   return `Backend responded with HTTP ${status}.`;
+}
+
+function parseRetryAfter(headerValue: string | null): number | null {
+  if (!headerValue) {
+    return null;
+  }
+  const parsed = Number.parseInt(headerValue.trim(), 10);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return parsed;
+  }
+  return null;
 }
 
 async function requestJson<T>(
@@ -69,6 +85,9 @@ async function requestJson<T>(
     });
 
     const correlationId = response.headers.get("X-Correlation-ID");
+    const retryAfterSeconds = parseRetryAfter(
+      response.headers.get("Retry-After")
+    );
 
     let parsedBody: unknown = null;
     try {
@@ -83,15 +102,29 @@ async function requestJson<T>(
         statusCode: response.status,
         data: (parsedBody as T | null) ?? null,
         correlationId,
+        retryAfterSeconds,
         errorMessage: extractErrorDetail(parsedBody, response.status),
+      };
+    }
+
+    if (parsedBody === null || typeof parsedBody !== "object") {
+      return {
+        ok: false,
+        statusCode: response.status,
+        data: null,
+        correlationId,
+        retryAfterSeconds,
+        errorMessage:
+          "Received an empty or invalid response from the backend API.",
       };
     }
 
     return {
       ok: true,
       statusCode: response.status,
-      data: parsedBody as T | null,
+      data: parsedBody as T,
       correlationId,
+      retryAfterSeconds,
       errorMessage: null,
     };
   } catch (error) {
@@ -102,6 +135,7 @@ async function requestJson<T>(
       statusCode: null,
       data: null,
       correlationId: null,
+      retryAfterSeconds: null,
       errorMessage: isTimeout
         ? "Request timed out while contacting the backend API."
         : "Unable to reach the backend API. Verify the FastAPI server is running.",
@@ -225,5 +259,54 @@ export const apiClient = {
       qs ? `/audit/logs?${qs}` : "/audit/logs",
       { token }
     );
+  },
+
+  sendChatMessage(
+    token: string,
+    payload: ChatRequestPayload
+  ): Promise<ApiResult<ChatResponse>> {
+    return requestJson<ChatResponse>("/chat", {
+      method: "POST",
+      token,
+      body: payload,
+      timeoutMs: CHAT_TIMEOUT_MS,
+    });
+  },
+
+  listConversations(
+    token: string,
+    params: { limit?: number; skip?: number } = {}
+  ): Promise<ApiResult<ConversationListResponse>> {
+    const search = new URLSearchParams();
+    if (params.limit !== undefined) {
+      search.set("limit", String(params.limit));
+    }
+    if (params.skip !== undefined) {
+      search.set("skip", String(params.skip));
+    }
+    const qs = search.toString();
+    return requestJson<ConversationListResponse>(
+      qs ? `/conversations?${qs}` : "/conversations",
+      { token }
+    );
+  },
+
+  listConversationMessages(
+    token: string,
+    conversationId: string,
+    params: { limit?: number; skip?: number } = {}
+  ): Promise<ApiResult<MessageListResponse>> {
+    const search = new URLSearchParams();
+    if (params.limit !== undefined) {
+      search.set("limit", String(params.limit));
+    }
+    if (params.skip !== undefined) {
+      search.set("skip", String(params.skip));
+    }
+    const qs = search.toString();
+    const basePath = `/conversations/${encodeURIComponent(conversationId)}/messages`;
+    return requestJson<MessageListResponse>(qs ? `${basePath}?${qs}` : basePath, {
+      token,
+    });
   },
 };

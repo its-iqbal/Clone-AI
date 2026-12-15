@@ -100,11 +100,89 @@ export interface AuditLogQueryParams {
   resource_type?: string;
 }
 
+export type EpistemicTier =
+  | "VERIFIED_FACT"
+  | "EXPLICIT_OPINION"
+  | "AI_INFERENCE"
+  | "MIXED";
+
+export type MessageSender = "USER" | "TWIN" | "SYSTEM";
+
+export type ConversationChannel = "TEXT" | "VOICE" | "AVATAR";
+
+export interface CitationRecord {
+  document_id: string;
+  chunk_id: string;
+  title: string;
+  visibility_scope?: VisibilityScope | null;
+}
+
+export interface AttachmentRecord {
+  attachment_id: string;
+  filename: string;
+  visibility_scope: VisibilityScope;
+}
+
+export interface ConversationSummary {
+  id: string;
+  user_id: string;
+  shared_with_user_ids: string[];
+  title: string;
+  channel: ConversationChannel;
+  visibility_scope: VisibilityScope;
+  personality_version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessageRecord {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  visibility_scope: VisibilityScope;
+  sender: MessageSender;
+  content: string;
+  epistemic_tier: EpistemicTier | null;
+  citations: CitationRecord[];
+  attachments: AttachmentRecord[];
+  created_at: string;
+}
+
+export interface ChatRequestPayload {
+  message: string;
+  conversation_id?: string;
+  title?: string;
+  visibility_scope?: VisibilityScope;
+}
+
+export interface ChatResponse {
+  conversation: ConversationSummary;
+  user_message: ChatMessageRecord;
+  assistant_message: ChatMessageRecord;
+  model: string;
+}
+
+export interface ConversationListResponse {
+  items: ConversationSummary[];
+  total: number;
+  limit: number;
+  skip: number;
+}
+
+export interface MessageListResponse {
+  conversation: ConversationSummary;
+  items: ChatMessageRecord[];
+  total: number;
+  limit: number;
+  skip: number;
+}
+
 export interface ApiResult<T> {
   ok: boolean;
   statusCode: number | null;
   data: T | null;
   correlationId: string | null;
+  retryAfterSeconds?: number | null;
   errorMessage: string | null;
 }
 
