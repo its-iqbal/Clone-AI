@@ -79,6 +79,16 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, Any]]) -> None:
         name="idx_messages_conv_owner_scope_created",
     )
 
+    personality_profiles = db["personality_profiles"]
+    await personality_profiles.create_index(
+        [("version", ASCENDING)],
+        name="uniq_personality_version",
+        unique=True,
+    )
+    # `personality_state` enforces the singleton `_id='active_personality_pointer'`
+    # via MongoDB's built-in unique `_id_` index; touch collection safely on setup.
+    _ = db["personality_state"]
+
 
 async def setup_indexes() -> None:
     """Connect to MongoDB and verify all indexes."""
@@ -92,7 +102,8 @@ async def setup_indexes() -> None:
         print(
             f"Indexes verified on database '{settings.MONGODB_DB_NAME}' "
             "(audit_logs, users [with uniq_single_owner], owner_consent_policies, "
-            "conversations, messages)."
+            "conversations, messages, personality_profiles [with uniq_personality_version], "
+            "personality_state [singleton _id pointer])."
         )
         print(
             "\nProduction DB Role Reminder (Additive Privilege Rule):\n"
