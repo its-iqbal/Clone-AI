@@ -1066,4 +1066,91 @@ describe("ChatPage", () => {
       screen.queryByText(/Loading conversations\.\.\./i)
     ).not.toBeInTheDocument();
   });
+
+  it("renders grounded citations with epistemic/verification badges and omits Sources when empty", async () => {
+    const conv = makeConversation({
+      id: "conv-citations-1",
+      title: "Architecture Chat",
+      visibility_scope: "PRIVATE",
+      personality_version: 2,
+    });
+
+    vi.spyOn(apiClient, "listConversations").mockResolvedValueOnce({
+      ok: true,
+      statusCode: 200,
+      data: { items: [conv], total: 1, limit: 50, skip: 0 },
+      correlationId: "cid-c-list",
+      errorMessage: null,
+    });
+
+    vi.spyOn(apiClient, "listConversationMessages").mockResolvedValueOnce({
+      ok: true,
+      statusCode: 200,
+      data: {
+        conversation: conv,
+        items: [
+          makeMessage({
+            id: "u-q1",
+            conversation_id: conv.id,
+            sender: "USER",
+            content: "Where do you work?",
+            visibility_scope: "PRIVATE",
+          }),
+          makeMessage({
+            id: "a-r1",
+            conversation_id: conv.id,
+            sender: "TWIN",
+            content: "According to your confirmed bio, you design AI systems.",
+            epistemic_tier: "VERIFIED_FACT",
+            visibility_scope: "PRIVATE",
+            citations: [
+              {
+                document_id: "doc-1",
+                chunk_id: "chunk-1",
+                title: "Iqbal Biography",
+                chunk_index: 2,
+                visibility_scope: "PRIVATE",
+                epistemic_tier: "VERIFIED_FACT",
+                verification_status: "OWNER_CONFIRMED",
+                source_origin: "owner_upload",
+                score: 0.92,
+              },
+            ],
+          }),
+          makeMessage({
+            id: "a-r2",
+            conversation_id: conv.id,
+            sender: "TWIN",
+            content: "No knowledge documents matched this speculative question.",
+            epistemic_tier: "AI_INFERENCE",
+            visibility_scope: "PRIVATE",
+            citations: [],
+          }),
+        ],
+        total: 3,
+        limit: 100,
+        skip: 0,
+      },
+      correlationId: "cid-c-hist",
+      errorMessage: null,
+    });
+
+    renderChatPage();
+    fireEvent.click(await screen.findByText("Architecture Chat"));
+
+    expect(await screen.findByText("Persona v2")).toBeInTheDocument();
+    const sourcesBox = await screen.findByLabelText("Message sources");
+    expect(within(sourcesBox).getByText("Iqbal Biography")).toBeInTheDocument();
+    expect(within(sourcesBox).getByText("Chunk #2")).toBeInTheDocument();
+    expect(within(sourcesBox).getByText("92% match")).toBeInTheDocument();
+    expect(within(sourcesBox).getByText("Owner Confirmed")).toBeInTheDocument();
+    expect(within(sourcesBox).getByText("Verified Fact")).toBeInTheDocument();
+    expect(within(sourcesBox).getByText("Private")).toBeInTheDocument();
+    expect(
+      within(sourcesBox).getByText(/Origin: owner_upload/i)
+    ).toBeInTheDocument();
+
+    // Only 1 Sources section exists (empty citations array renders nothing).
+    expect(screen.getAllByLabelText("Message sources")).toHaveLength(1);
+  });
 });

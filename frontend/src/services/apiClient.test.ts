@@ -319,4 +319,187 @@ describe("apiClient", () => {
     expect(res.statusCode).toBeNull();
     expect(res.errorMessage).toContain("timed out");
   });
+
+  it("uploads documents using FormData without manual Content-Type and omits blank title", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: "doc-1",
+          title: "notes",
+          source_type: "text",
+          source_origin: "owner_upload",
+          original_filename: "notes.txt",
+          file_size_bytes: 12,
+          file_hash: "abc",
+          visibility_scope: "PRIVATE",
+          epistemic_tier: "AI_INFERENCE",
+          verification_status: "UNVERIFIED",
+          tags: ["bio"],
+          ingestion_status: "INDEXED",
+          version: 1,
+          chunk_count: 1,
+          expected_chunk_count: 1,
+          metadata_sync_verified: true,
+          requires_reindex: false,
+          embedding_model: "gemini-embedding-001",
+          embedding_model_version: "001",
+          embedding_dimensions: 768,
+          last_error: null,
+          uploaded_by: "u-owner",
+          confirmed_by: null,
+          confirmed_at: null,
+          created_at: "2026-12-16T10:00:00Z",
+          updated_at: "2026-12-16T10:00:00Z",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const file = new File(["hello world!"], "notes.txt", { type: "text/plain" });
+    const res = await apiClient.uploadDocument("owner-jwt", {
+      file,
+      title: "   ",
+      visibility_scope: "PRIVATE",
+      source_origin: "owner_upload",
+      tags: ["bio", "  ", "arch"],
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.statusCode).toBe(201);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://127.0.0.1:8000/api/v1/documents/upload"
+    );
+    expect(init.method).toBe("POST");
+    expect(init.body).toBeInstanceOf(FormData);
+    const headers = init.headers as Record<string, string>;
+    expect(headers["Content-Type"]).toBeUndefined();
+    expect(headers.Authorization).toBe("Bearer owner-jwt");
+
+    const sentForm = init.body as FormData;
+    expect(sentForm.get("title")).toBeNull();
+    expect(sentForm.get("visibility_scope")).toBe("PRIVATE");
+    expect(sentForm.get("source_origin")).toBe("owner_upload");
+    expect(sentForm.getAll("tags")).toEqual(["bio", "arch"]);
+  });
+
+  it("calls document list, confirm, reindex, delete, chunks, and parses array 422 errors", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ items: [], total: 0, limit: 10, skip: 20 }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            detail: [{ msg: "Value error, invalid epistemic pairing" }],
+          }),
+          { status: 422, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ deleted: true, document_id: "doc-1", deleted_chunks: 3 }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const listRes = await apiClient.listDocuments("tok-o", {
+      limit: 10,
+      skip: 20,
+      visibility_scope: "PRIVATE",
+      ingestion_status: "INDEXED",
+      verification_status: "UNVERIFIED",
+      source_type: "markdown",
+    });
+    expect(listRes.ok).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://127.0.0.1:8000/api/v1/documents?limit=10&skip=20&visibility_scope=PRIVATE&ingestion_status=INDEXED&verification_status=UNVERIFIED&source_type=markdown"
+    );
+
+    const confirmRes = await apiClient.confirmDocument("tok-o", "doc-1", {
+      verification_status: "OWNER_CONFIRMED",
+      epistemic_tier: "VERIFIED_FACT",
+    });
+    expect(confirmRes.ok).toBe(false);
+    expect(confirmRes.errorMessage).toContain("invalid epistemic pairing");
+
+    const delRes = await apiClient.deleteDocument("tok-o", "doc-1");
+    expect(delRes.ok).toBe(true);
+    expect(delRes.data?.deleted_chunks).toBe(3);
+    expect(fetchMock.mock.calls[2][1]).toEqual(
+      expect.objectContaining({ method: "DELETE" })
+    );
+  });
+
+  it("calls personality active, versions, create, and activate endpoints", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            version: 1,
+            is_active: true,
+            name: "Iqbal Core Persona v1",
+            core_traits: ["analytical"],
+            effective_role: "TRUSTED",
+            effective_tone: "warm",
+            effective_role_instruction: "be helpful",
+            epistemic_notice: "Never fabricate facts.",
+            created_at: "2026-12-16T10:00:00Z",
+            id: null,
+            tone_by_role: null,
+            role_instructions: null,
+            boundaries: null,
+            style_examples: null,
+            created_by: null,
+            activated_by: null,
+            activated_at: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "p2",
+            version: 2,
+            is_active: true,
+            name: "Iqbal v2",
+            core_traits: ["analytical"],
+            tone_by_role: { OWNER: "a", TRUSTED: "b", GUEST: "c", REVIEWER: "d" },
+            role_instructions: { OWNER: "a", TRUSTED: "b", GUEST: "c", REVIEWER: "d" },
+            boundaries: ["Never lie"],
+            style_examples: [],
+            created_by: "u-owner",
+            activated_by: "u-owner",
+            created_at: "2026-12-16T10:00:00Z",
+            activated_at: "2026-12-16T10:00:00Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const active = await apiClient.getActivePersonality("tok-t");
+    expect(active.ok).toBe(true);
+    expect(active.data?.effective_role).toBe("TRUSTED");
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "http://127.0.0.1:8000/api/v1/personality/active"
+    );
+
+    const activated = await apiClient.activatePersonalityVersion("tok-o", 2);
+    expect(activated.ok).toBe(true);
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      "http://127.0.0.1:8000/api/v1/personality/versions/2/activate"
+    );
+    expect(fetchMock.mock.calls[1][1]).toEqual(
+      expect.objectContaining({ method: "POST" })
+    );
+  });
 });

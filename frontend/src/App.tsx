@@ -6,8 +6,10 @@ import { useAuth } from "./hooks/useAuth";
 import { useSystemHealth } from "./hooks/useSystemHealth";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { ChatPage } from "./pages/ChatPage";
+import { KnowledgeBasePage } from "./pages/KnowledgeBasePage";
 import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { PersonalityPage } from "./pages/PersonalityPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { UsersPage } from "./pages/UsersPage";
 
@@ -19,6 +21,8 @@ export function App() {
     (item) =>
       item.id !== "overview" &&
       item.id !== "chat" &&
+      item.id !== "personality" &&
+      item.id !== "knowledge" &&
       item.id !== "users" &&
       item.id !== "audit"
   );
@@ -49,6 +53,22 @@ export function App() {
                   }
                 />
                 <Route path="/chat" element={<ChatPage health={health} />} />
+                <Route
+                  path="/personality"
+                  element={
+                    <ProtectedRoute allowedRoles={["OWNER", "TRUSTED"]}>
+                      <PersonalityPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/knowledge"
+                  element={
+                    <ProtectedRoute allowedRoles={["OWNER"]}>
+                      <KnowledgeBasePage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/users"
                   element={

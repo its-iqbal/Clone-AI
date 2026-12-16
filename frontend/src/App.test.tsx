@@ -201,13 +201,15 @@ describe("IQBAL AI Dashboard, Auth & RBAC Navigation", () => {
     expect(guestNav.queryByText("Knowledge Base")).not.toBeInTheDocument();
     guestView.unmount();
 
-    // TRUSTED: sees Knowledge Base, NOT Users or Audit Logs
+    // TRUSTED: sees My Personality and Memory, NOT Knowledge Base, Users, or Audit Logs
     const trustedView = renderApp("/", { user: makeProfile("TRUSTED") });
     await screen.findByText("API: Connected");
     const trustedNav = within(
       screen.getByRole("navigation", { name: /Main navigation/i })
     );
-    expect(trustedNav.getByText("Knowledge Base")).toBeInTheDocument();
+    expect(trustedNav.getByText("My Personality")).toBeInTheDocument();
+    expect(trustedNav.getByText("Memory")).toBeInTheDocument();
+    expect(trustedNav.queryByText("Knowledge Base")).not.toBeInTheDocument();
     expect(
       trustedNav.queryByText("Users & Permissions")
     ).not.toBeInTheDocument();
@@ -254,13 +256,31 @@ describe("IQBAL AI Dashboard, Auth & RBAC Navigation", () => {
     expect(logoutMock).toHaveBeenCalledTimes(1);
   });
 
-  it("navigates to AI Chat and placeholder pages cleanly for authorized user", async () => {
+  it("blocks TRUSTED direct access to /knowledge with 403 Insufficient Permissions", async () => {
+    mockHealthyBackend();
+    renderApp("/knowledge", { user: makeProfile("TRUSTED") });
+
+    await screen.findByText("API: Connected");
+    expect(
+      screen.getByText(/403 — Insufficient Permissions/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Ingest Knowledge/i)).not.toBeInTheDocument();
+  });
+
+  it("navigates to AI Chat, live Knowledge Base, and placeholder Memory pages for OWNER", async () => {
     mockHealthyBackend();
     vi.spyOn(apiClient, "listConversations").mockResolvedValue({
       ok: true,
       statusCode: 200,
       data: { items: [], total: 0, limit: 50, skip: 0 },
       correlationId: "cid-nav-chat",
+      errorMessage: null,
+    });
+    vi.spyOn(apiClient, "listDocuments").mockResolvedValue({
+      ok: true,
+      statusCode: 200,
+      data: { items: [], total: 0, limit: 10, skip: 0 },
+      correlationId: "cid-nav-docs",
       errorMessage: null,
     });
 
@@ -280,6 +300,9 @@ describe("IQBAL AI Dashboard, Auth & RBAC Navigation", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(within(nav).getByRole("link", { name: /Knowledge Base/i }));
+    expect(await screen.findByText(/Ingest Knowledge/i)).toBeInTheDocument();
+
+    fireEvent.click(within(nav).getByRole("link", { name: /^Memory/i }));
     expect(
       screen.getByText(/Planned Module — Not Yet Active/i)
     ).toBeInTheDocument();

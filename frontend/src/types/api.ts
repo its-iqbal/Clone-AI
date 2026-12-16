@@ -206,3 +206,175 @@ export interface SystemHealthSnapshot {
   correlationId: string | null;
   lastCheckedAt: string | null;
 }
+
+export type DocumentSourceType =
+  | "pdf"
+  | "text"
+  | "markdown"
+  | "json"
+  | "manual_note";
+
+export type IngestionStatus = "PENDING" | "INDEXED" | "FAILED";
+
+export interface DocumentRecord {
+  id: string;
+  title: string;
+  source_type: DocumentSourceType;
+  source_origin: string;
+  original_filename: string | null;
+  file_size_bytes: number;
+  file_hash: string;
+  visibility_scope: VisibilityScope;
+  epistemic_tier: EpistemicTier;
+  verification_status: VerificationStatus;
+  tags: string[];
+  ingestion_status: IngestionStatus;
+  version: number;
+  chunk_count: number;
+  expected_chunk_count: number | null;
+  metadata_sync_verified: boolean;
+  requires_reindex: boolean;
+  embedding_model: string | null;
+  embedding_model_version: string | null;
+  embedding_dimensions: number | null;
+  last_error: string | null;
+  uploaded_by: string;
+  confirmed_by: string | null;
+  confirmed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocumentListResponse {
+  items: DocumentRecord[];
+  total: number;
+  limit: number;
+  skip: number;
+}
+
+export interface DocumentQueryParams {
+  limit?: number;
+  skip?: number;
+  visibility_scope?: VisibilityScope;
+  ingestion_status?: IngestionStatus;
+  verification_status?: VerificationStatus;
+  source_type?: DocumentSourceType;
+  tag?: string;
+}
+
+export interface UploadDocumentPayload {
+  file: File;
+  title?: string;
+  visibility_scope?: VisibilityScope;
+  source_origin?: string;
+  tags?: string[];
+}
+
+export interface CreateManualNotePayload {
+  title: string;
+  content: string;
+  visibility_scope?: VisibilityScope;
+  source_origin?: string;
+  tags?: string[];
+}
+
+export interface UpdateDocumentPayload {
+  title?: string;
+  source_origin?: string;
+  visibility_scope?: VisibilityScope;
+  tags?: string[];
+}
+
+export interface ConfirmDocumentPayload {
+  verification_status: VerificationStatus;
+  epistemic_tier: EpistemicTier;
+}
+
+export interface DocumentDeleteResponse {
+  deleted: boolean;
+  document_id: string;
+  deleted_chunks: number;
+}
+
+export interface DocumentChunkRecord {
+  id: string;
+  document_id: string;
+  chunk_index: number;
+  content: string;
+  visibility_scope: VisibilityScope;
+  epistemic_tier: EpistemicTier;
+  verification_status: VerificationStatus;
+  embedding_model: string;
+  embedding_model_version: string;
+  embedding_dimensions: number;
+  token_count: number;
+  document_title: string;
+  source_origin: string;
+  created_at: string;
+}
+
+export interface DocumentChunkListResponse {
+  document_id: string;
+  items: DocumentChunkRecord[];
+  total: number;
+  limit: number;
+  skip: number;
+}
+
+export type RoleToneMap = Record<UserRole, string>;
+
+export type RoleInstructionMap = Record<UserRole, string>;
+
+export interface ActivePersonalityResponse {
+  version: number;
+  is_active: boolean;
+  name: string;
+  core_traits: string[];
+  effective_role: UserRole;
+  effective_tone: string;
+  effective_role_instruction: string;
+  epistemic_notice: string;
+  created_at: string;
+  id: string | null;
+  tone_by_role: RoleToneMap | null;
+  role_instructions: RoleInstructionMap | null;
+  boundaries: string[] | null;
+  style_examples: string[] | null;
+  created_by: string | null;
+  activated_by: string | null;
+  activated_at: string | null;
+}
+
+export interface PersonalityProfileResponse {
+  id: string;
+  version: number;
+  is_active: boolean;
+  name: string;
+  core_traits: string[];
+  tone_by_role: RoleToneMap;
+  role_instructions: RoleInstructionMap;
+  boundaries: string[];
+  style_examples: string[];
+  created_by: string;
+  activated_by: string | null;
+  created_at: string;
+  activated_at: string | null;
+}
+
+export interface PersonalityVersionListResponse {
+  items: PersonalityProfileResponse[];
+  total: number;
+  limit: number;
+  skip: number;
+  active_version: number;
+}
+
+export interface CreatePersonalityVersionPayload {
+  name: string;
+  core_traits: string[];
+  tone_by_role: RoleToneMap;
+  role_instructions: RoleInstructionMap;
+  boundaries: string[];
+  style_examples: string[];
+  activate: boolean;
+}

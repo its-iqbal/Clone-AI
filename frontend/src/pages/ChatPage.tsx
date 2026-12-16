@@ -15,7 +15,8 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { Badge, type BadgeVariant } from "../components/ui/Badge";
+import { CitationList } from "../components/chat/CitationList";
+import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { useAuth } from "../hooks/useAuth";
@@ -26,7 +27,6 @@ import type {
   ChatResponse,
   ConversationListResponse,
   ConversationSummary,
-  EpistemicTier,
   MessageListResponse,
   MessageSender,
   SystemHealthSnapshot,
@@ -36,22 +36,13 @@ import {
   readStoredConversationId,
   writeStoredConversationId,
 } from "../utils/chatStorage";
+import { EPISTEMIC_META } from "../utils/epistemic";
 
 const MAX_MESSAGE_LENGTH = 4000;
 
 interface ChatPageProps {
   health: SystemHealthSnapshot;
 }
-
-const EPISTEMIC_LABELS: Record<
-  EpistemicTier,
-  { label: string; variant: BadgeVariant }
-> = {
-  AI_INFERENCE: { label: "AI Inference", variant: "cyan" },
-  VERIFIED_FACT: { label: "Verified Fact", variant: "success" },
-  EXPLICIT_OPINION: { label: "Explicit Opinion", variant: "neutral" },
-  MIXED: { label: "Mixed", variant: "warning" },
-};
 
 const SCOPE_LABELS: Record<VisibilityScope, string> = {
   PUBLIC: "Public",
@@ -639,12 +630,12 @@ export function ChatPage({ health }: ChatPageProps) {
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
               AI Chat
             </h1>
-            <Badge variant="cyan">Preview — Milestone 1.5</Badge>
+            <Badge variant="cyan">Live — Personality + RAG</Badge>
             {activeModel && <Badge variant="neutral">{activeModel}</Badge>}
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            Authenticated conversational workspace backed by Google Gemini and
-            MongoDB persistence.
+            Authenticated conversational workspace with active personality
+            guidance, scope-filtered RAG citations, and MongoDB persistence.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -683,13 +674,15 @@ export function ChatPage({ health }: ChatPageProps) {
         />
         <div>
           <p className="font-medium">
-            Milestone 1.5 Baseline — Unverified AI Inference Mode
+            Grounded Chat Active — Personality & Scope-Filtered Knowledge
           </p>
           <p className="mt-0.5 text-xs text-cyan-800">
-            Responses come directly from Gemini and are classified as{" "}
-            <span className="font-semibold">AI Inference</span>. Personal RAG
-            documents, personality profiles, and approved long-term memory will
-            be connected in Phases 2–3. Backend status:{" "}
+            IQBAL AI applies the active personality profile and retrieves only
+            documents allowed by your server-side visibility scope, clearly
+            distinguishing <span className="font-semibold">Verified Fact</span>,{" "}
+            <span className="font-semibold">Explicit Opinion</span>, and{" "}
+            <span className="font-semibold">AI Inference</span>. Long-term
+            memory will be connected in Phase 3. Backend status:{" "}
             <span className="font-semibold">{health.backendState}</span>.
           </p>
         </div>
@@ -774,6 +767,11 @@ export function ChatPage({ health }: ChatPageProps) {
                   <Badge variant="neutral">
                     {SCOPE_LABELS[activeConversation.visibility_scope]}
                   </Badge>
+                  {activeConversation.personality_version > 0 && (
+                    <Badge variant="cyan">
+                      Persona v{activeConversation.personality_version}
+                    </Badge>
+                  )}
                   {isReadOnlyShared && (
                     <Badge variant="warning">
                       <Lock className="h-3 w-3" aria-hidden="true" />
@@ -834,7 +832,7 @@ export function ChatPage({ health }: ChatPageProps) {
                 const isUser = msg.sender === "USER";
                 const senderLabel = SENDER_LABELS[msg.sender] ?? "IQBAL AI";
                 const tierInfo = msg.epistemic_tier
-                  ? EPISTEMIC_LABELS[msg.epistemic_tier]
+                  ? EPISTEMIC_META[msg.epistemic_tier]
                   : null;
                 return (
                   <div
@@ -853,12 +851,7 @@ export function ChatPage({ health }: ChatPageProps) {
                       <p className="whitespace-pre-wrap break-words">
                         {msg.content}
                       </p>
-                      {!isUser && (msg.citations?.length ?? 0) > 0 && (
-                        <div className="mt-2 border-t border-slate-200 pt-2 text-xs text-slate-600">
-                          <span className="font-medium">Sources: </span>
-                          {msg.citations.map((c) => c.title).join(", ")}
-                        </div>
-                      )}
+                      {!isUser && <CitationList citations={msg.citations} />}
                       {!isUser && (msg.attachments?.length ?? 0) > 0 && (
                         <div className="mt-1 text-xs text-slate-600">
                           <span className="font-medium">Attachments: </span>
