@@ -823,3 +823,60 @@ async def test_quarantine_db_failure_reports_unknown_mismatch_and_logs_critical(
     assert err.quarantined_stale_count == 0
     assert any("quarantine delete failed" in rec.message for rec in caplog.records)
     assert any("quarantine_failed=True" in rec.message for rec in caplog.records)
+
+
+async def test_count_by_document_and_title_origin_metadata_sync(
+    isolated_db: Any,
+) -> None:
+    """count_by_document_id and update_document_metadata synchronize title/origin cleanly."""
+    store = MongoNumpyVectorStore(isolated_db)
+    assert await store.count_by_document_id("   ") == 0
+    assert await store.count_by_document_id("doc-meta-sync") == 0
+
+    await store.upsert_chunks(
+        [
+            _make_chunk(
+                document_id="doc-meta-sync",
+                chunk_index=0,
+                content="First architecture chunk",
+                visibility_scope=VisibilityScope.PRIVATE,
+                embedding=(1.0, 0.0, 0.0, 0.0),
+                document_title="Original Title",
+                source_origin="owner_upload",
+            ),
+            _make_chunk(
+                document_id="doc-meta-sync",
+                chunk_index=1,
+                content="Second architecture chunk",
+                visibility_scope=VisibilityScope.PRIVATE,
+                embedding=(0.9, 0.1, 0.0, 0.0),
+                document_title="Original Title",
+                source_origin="owner_upload",
+            ),
+        ]
+    )
+    assert await store.count_by_document_id("doc-meta-sync") == 2
+
+    res = await store.update_document_metadata(
+        "doc-meta-sync",
+        document_title="Renamed Architecture Doc",
+        source_origin="project_repo",
+        expected_chunk_count=2,
+    )
+    assert res.matched_count == 2
+    assert res.remaining_mismatched == 0
+
+    search_res = await store.search(
+        VectorSearchQuery(
+            query_vector=(1.0, 0.0, 0.0, 0.0),
+            allowed_scopes=frozenset({VisibilityScope.PRIVATE}),
+            embedding_model="gemini-embedding-001",
+            embedding_model_version="1",
+            embedding_dimensions=4,
+            top_k=5,
+            min_score=0.0,
+        )
+    )
+    assert len(search_res.hits) == 2
+    assert all(hit.document_title == "Renamed Architecture Doc" for hit in search_res.hits)
+    assert all(hit.source_origin == "project_repo" for hit in search_res.hits)

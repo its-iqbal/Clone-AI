@@ -343,6 +343,19 @@ class MongoNumpyVectorStore:
             raise VectorStoreError("Failed to delete vector chunks.") from exc
         return int(result.deleted_count)
 
+    async def count_by_document_id(self, document_id: str) -> int:
+        """Return exact count of stored chunks belonging to `document_id`."""
+        cleaned_id = document_id.strip()
+        if not cleaned_id:
+            return 0
+        try:
+            return int(
+                await self._collection.count_documents({"document_id": cleaned_id})
+            )
+        except PyMongoError as exc:
+            logger.error("Failed to count vector chunks: %s", type(exc).__name__)
+            raise VectorStoreError("Failed to count vector chunks.") from exc
+
     async def _quarantine_less_restrictive_chunks(
         self,
         document_id: str,
@@ -387,6 +400,8 @@ class MongoNumpyVectorStore:
         visibility_scope: VisibilityScope | None = None,
         epistemic_tier: EpistemicTier | None = None,
         verification_status: VerificationStatus | None = None,
+        document_title: str | None = None,
+        source_origin: str | None = None,
         expected_chunk_count: int | None = None,
         max_retries: int = 2,
     ) -> MetadataUpdateResult:
@@ -414,6 +429,20 @@ class MongoNumpyVectorStore:
             updates["epistemic_tier"] = epistemic_tier.value
         if verification_status is not None:
             updates["verification_status"] = verification_status.value
+        if document_title is not None:
+            cleaned_title = document_title.strip()
+            if not cleaned_title or len(cleaned_title) > 240:
+                raise VectorValidationError(
+                    "document_title must be between 1 and 240 characters."
+                )
+            updates["document_title"] = cleaned_title
+        if source_origin is not None:
+            cleaned_origin = source_origin.strip()
+            if not cleaned_origin or len(cleaned_origin) > 120:
+                raise VectorValidationError(
+                    "source_origin must be between 1 and 120 characters."
+                )
+            updates["source_origin"] = cleaned_origin
 
         if not updates:
             return MetadataUpdateResult(

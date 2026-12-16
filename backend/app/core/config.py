@@ -61,6 +61,21 @@ class Settings(BaseSettings):
     CHAT_RATE_LIMIT_REQUESTS: int = Field(default=20, ge=1, le=1000)
     CHAT_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
 
+    # Knowledge Ingestion & Deterministic Chunking (Milestone 2.3)
+    KNOWLEDGE_MAX_UPLOAD_BYTES: int = Field(default=5_242_880, ge=1024, le=52_428_800)
+    KNOWLEDGE_MAX_PDF_PAGES: int = Field(default=200, ge=1, le=2000)
+    KNOWLEDGE_MAX_EXTRACTED_CHARS: int = Field(
+        default=1_000_000, ge=1000, le=5_000_000
+    )
+    KNOWLEDGE_EXTRACTION_TIMEOUT_SECONDS: float = Field(
+        default=15.0, gt=0.0, le=120.0
+    )
+    KNOWLEDGE_CHUNK_SIZE_CHARS: int = Field(default=1000, ge=200, le=4000)
+    KNOWLEDGE_CHUNK_OVERLAP_CHARS: int = Field(default=150, ge=0, le=1000)
+    KNOWLEDGE_MAX_CHUNKS_PER_DOCUMENT: int = Field(default=500, ge=1, le=5000)
+    KNOWLEDGE_RATE_LIMIT_REQUESTS: int = Field(default=20, ge=1, le=1000)
+    KNOWLEDGE_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
+
     @field_validator("API_V1_PREFIX")
     @classmethod
     def normalize_api_prefix(cls, value: str) -> str:
@@ -110,6 +125,10 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "CORS_ALLOWED_ORIGINS must not contain wildcard '*' in production."
                 )
+        if self.KNOWLEDGE_CHUNK_OVERLAP_CHARS >= self.KNOWLEDGE_CHUNK_SIZE_CHARS:
+            raise ValueError(
+                "KNOWLEDGE_CHUNK_OVERLAP_CHARS must be strictly less than KNOWLEDGE_CHUNK_SIZE_CHARS."
+            )
         return self
 
     @property

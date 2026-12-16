@@ -120,6 +120,40 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, Any]]) -> None:
         name="idx_chunks_model_ver_dim_created_scope",
     )
 
+    documents = db["documents"]
+    await documents.create_index(
+        [("file_hash", ASCENDING)],
+        name="uniq_document_file_hash",
+        unique=True,
+    )
+    await documents.create_index(
+        [
+            ("visibility_scope", ASCENDING),
+            ("ingestion_status", ASCENDING),
+            ("updated_at", DESCENDING),
+        ],
+        name="idx_documents_scope_status_updated",
+    )
+    await documents.create_index(
+        [("verification_status", ASCENDING), ("updated_at", DESCENDING)],
+        name="idx_documents_verification_status",
+    )
+    await documents.create_index(
+        [("source_type", ASCENDING), ("created_at", DESCENDING)],
+        name="idx_documents_source_type_created",
+    )
+    await documents.create_index(
+        [("tags", ASCENDING)],
+        name="idx_documents_tags",
+    )
+
+    document_contents = db["document_contents"]
+    await document_contents.create_index(
+        [("document_id", ASCENDING)],
+        name="uniq_doc_contents_document_id",
+        unique=True,
+    )
+
 
 async def setup_indexes() -> None:
     """Connect to MongoDB and verify all indexes."""
@@ -135,7 +169,9 @@ async def setup_indexes() -> None:
             "(audit_logs, users [with uniq_single_owner], owner_consent_policies, "
             "conversations, messages, personality_profiles [with uniq_personality_version], "
             "personality_state [singleton _id pointer], "
-            "document_chunks [with uniq_chunk_doc_index, idx_chunks_scope_doc, idx_chunks_model_ver_dim_scope, idx_chunks_model_ver_dim_created_scope])."
+            "document_chunks [with uniq_chunk_doc_index, idx_chunks_scope_doc, idx_chunks_model_ver_dim_scope, idx_chunks_model_ver_dim_created_scope], "
+            "documents [with uniq_document_file_hash, idx_documents_scope_status_updated, idx_documents_verification_status, idx_documents_source_type_created, idx_documents_tags], "
+            "document_contents [with uniq_doc_contents_document_id])."
         )
         print(
             "\nProduction DB Role Reminder (Additive Privilege Rule):\n"

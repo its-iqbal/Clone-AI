@@ -230,6 +230,10 @@ class VectorStoreProvider(Protocol):
         """Delete all stored chunks for `document_id`; return deleted count."""
         ...
 
+    async def count_by_document_id(self, document_id: str) -> int:
+        """Return exact count of stored chunks currently belonging to `document_id`."""
+        ...
+
     async def update_document_metadata(
         self,
         document_id: str,
@@ -237,6 +241,8 @@ class VectorStoreProvider(Protocol):
         visibility_scope: VisibilityScope | None = None,
         epistemic_tier: EpistemicTier | None = None,
         verification_status: VerificationStatus | None = None,
+        document_title: str | None = None,
+        source_origin: str | None = None,
         expected_chunk_count: int | None = None,
         max_retries: int = 2,
     ) -> MetadataUpdateResult:
