@@ -29,6 +29,7 @@ from app.modules.intelligence.repository import (
     MessageRepository,
     utc_now_ms,
 )
+from app.modules.knowledge.repository import KnowledgeRepository
 from app.modules.knowledge.retrieval import (
     RAGRetrievalResult,
     RAGRetrievalService,
@@ -46,6 +47,7 @@ from app.modules.permissions.service import (
     can_access_citation,
     can_access_conversation,
     can_access_scope,
+    is_scope_no_more_restrictive,
 )
 from app.modules.personality.models import PersonalityProfileRecord
 from app.modules.personality.repository import InvalidPersonalityRecordError
@@ -279,6 +281,7 @@ class IntelligenceService:
         turn_guard: ConversationTurnGuard,
         personality_service: PersonalityService | None = None,
         rag_retrieval_service: RAGRetrievalService | None = None,
+        knowledge_repo: KnowledgeRepository | None = None,
         max_history_messages: int = 20,
     ) -> None:
         self._conversation_repo = conversation_repo
@@ -289,6 +292,7 @@ class IntelligenceService:
         self._turn_guard = turn_guard
         self._personality_service = personality_service
         self._rag_retrieval_service = rag_retrieval_service
+        self._knowledge_repo = knowledge_repo
         self._max_history_messages = max(1, max_history_messages)
 
     async def _load_active_personality(
@@ -529,6 +533,49 @@ class IntelligenceService:
             skip=skip,
             limit=limit,
         )
+
+        # Re-verify real persisted document citations against current parent scope so
+        # non-owners lose access immediately if a document is deleted, malformed, or tightened.
+        if (
+            self._knowledge_repo is not None
+            and current_user.role != Role.OWNER
+            and any(msg.citations for msg in messages)
+        ):
+            real_doc_ids: list[str] = []
+            for msg in messages:
+                for cit in msg.citations:
+                    doc_id = cit.document_id.strip()
+                    if ObjectId.is_valid(doc_id):
+                        real_doc_ids.append(doc_id)
+
+            if real_doc_ids:
+                live_docs = await self._knowledge_repo.find_by_ids(real_doc_ids)
+                refreshed: list[MessageRecord] = []
+                for msg in messages:
+                    if not msg.citations:
+                        refreshed.append(msg)
+                        continue
+                    filtered_cits: list[CitationRecord] = []
+                    for cit in msg.citations:
+                        doc_id = cit.document_id.strip()
+                        if not ObjectId.is_valid(doc_id):
+                            filtered_cits.append(cit)
+                            continue
+                        live_doc = live_docs.get(doc_id)
+                        if live_doc is None:
+                            continue
+                        if not can_access_scope(current_user, live_doc.visibility_scope):
+                            continue
+                        if not is_scope_no_more_restrictive(
+                            live_doc.visibility_scope, conversation.visibility_scope
+                        ):
+                            continue
+                        filtered_cits.append(cit)
+                    refreshed.append(
+                        msg.model_copy(update={"citations": filtered_cits})
+                    )
+                messages = refreshed
+
         return conversation, messages, total
 
     async def _validate_existing_conversation_access(

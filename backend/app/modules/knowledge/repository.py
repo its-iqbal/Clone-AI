@@ -1,7 +1,8 @@
 """MongoDB repositories for `documents`, `document_contents`, and chunk inspection."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
+import logging
 from typing import Any
 
 from bson import ObjectId
@@ -251,6 +252,39 @@ class KnowledgeRepository:
         if doc is None:
             return None
         return self._to_record(doc)
+
+    async def find_by_ids(
+        self, document_ids: Sequence[str]
+    ) -> dict[str, DocumentRecord]:
+        """Batch-fetch document metadata records by ObjectId string."""
+        oids = []
+        seen_raw: set[str] = set()
+        for raw_id in document_ids:
+            cleaned = str(raw_id).strip()
+            if not cleaned or cleaned in seen_raw:
+                continue
+            seen_raw.add(cleaned)
+            oid = _parse_object_id(cleaned)
+            if oid is not None:
+                oids.append(oid)
+        if not oids:
+            return {}
+
+        docs = await self._documents.find({"_id": {"$in": oids}}).to_list(
+            length=len(oids)
+        )
+        results: dict[str, DocumentRecord] = {}
+        for doc in docs:
+            try:
+                record = self._to_record(doc)
+            except InvalidDocumentRecordError as exc:
+                logging.getLogger(__name__).warning(
+                    "Skipping malformed document record during live citation lookup (%s).",
+                    type(exc).__name__,
+                )
+                continue
+            results[record.id] = record
+        return results
 
     async def list_documents(
         self,

@@ -190,6 +190,7 @@ export function PersonalityPage() {
       setFormValidationError(null);
       setSuccessMessage(null);
       setLastCorrelationId(null);
+      setIsMutating(false);
     }
   }, [user?.id]);
 
@@ -365,10 +366,11 @@ export function PersonalityPage() {
       return;
     }
 
+    const expectedUserId = activeUserIdRef.current;
     setIsMutating(true);
     try {
       const token = await acquireToken(false);
-      if (!token) return;
+      if (!token || activeUserIdRef.current !== expectedUserId) return;
 
       const res = await apiClient.createPersonalityVersion(token, {
         name: trimmedName,
@@ -390,6 +392,7 @@ export function PersonalityPage() {
         activate: activateOnCreate,
       });
 
+      if (activeUserIdRef.current !== expectedUserId) return;
       if (res.correlationId) setLastCorrelationId(res.correlationId);
       if (!res.ok || !res.data) {
         setErrorMessage(
@@ -406,25 +409,29 @@ export function PersonalityPage() {
       setActivateOnCreate(false);
       await Promise.all([loadActivePersonality(), loadVersions(0)]);
     } finally {
-      setIsMutating(false);
+      if (activeUserIdRef.current === expectedUserId) {
+        setIsMutating(false);
+      }
     }
   };
 
   const handleConfirmActivate = async () => {
     if (!isOwner || !pendingActivateVersion) return;
 
+    const expectedUserId = activeUserIdRef.current;
     setIsMutating(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
       const token = await acquireToken(false);
-      if (!token) return;
+      if (!token || activeUserIdRef.current !== expectedUserId) return;
 
       const targetVersion = pendingActivateVersion.version;
       const res = await apiClient.activatePersonalityVersion(
         token,
         targetVersion
       );
+      if (activeUserIdRef.current !== expectedUserId) return;
       if (res.correlationId) setLastCorrelationId(res.correlationId);
       if (!res.ok || !res.data) {
         setErrorMessage(
@@ -439,7 +446,9 @@ export function PersonalityPage() {
       );
       await Promise.all([loadActivePersonality(), loadVersions(versionsSkip)]);
     } finally {
-      setIsMutating(false);
+      if (activeUserIdRef.current === expectedUserId) {
+        setIsMutating(false);
+      }
     }
   };
 

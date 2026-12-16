@@ -9,7 +9,7 @@ import asyncio
 import logging
 from typing import Any
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import PyMongoError
 
@@ -45,10 +45,23 @@ def extract_bearer_token(authorization: str | None) -> str:
 
 
 def get_firebase_verifier(
+    request: Request,
     settings: Settings = Depends(get_settings),
 ) -> FirebaseAuthVerifier:
-    """FastAPI dependency returning a FirebaseAuthVerifier for active settings."""
-    return FirebaseAuthVerifier(settings)
+    """FastAPI dependency returning an app-scoped FirebaseAuthVerifier for active settings."""
+    cache_key = (
+        settings.APP_ENV,
+        settings.FIREBASE_PROJECT_ID.strip(),
+        settings.FIREBASE_AUTH_EMULATOR_HOST.strip(),
+    )
+    cached_key = getattr(request.app.state, "firebase_verifier_key", None)
+    cached_verifier = getattr(request.app.state, "firebase_verifier", None)
+    if cached_verifier is not None and cached_key == cache_key:
+        return cached_verifier
+    verifier = FirebaseAuthVerifier(settings)
+    request.app.state.firebase_verifier = verifier
+    request.app.state.firebase_verifier_key = cache_key
+    return verifier
 
 
 def get_user_repository(

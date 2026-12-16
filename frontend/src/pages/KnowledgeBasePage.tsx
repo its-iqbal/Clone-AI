@@ -155,6 +155,7 @@ export function KnowledgeBasePage() {
       setChunksError(null);
       setSuccessMessage(null);
       setLastCorrelationId(null);
+      setIsMutating(false);
     }
   }, [user?.id]);
 
@@ -329,10 +330,12 @@ export function KnowledgeBasePage() {
   };
 
   const applyMutationResult = async (
+    expectedUserId: string | null,
     doc: DocumentRecord,
     message: string,
     reloadChunksToo = true
   ) => {
+    if (activeUserIdRef.current !== expectedUserId) return;
     setSelectedDocId(doc.id);
     setSelectedDoc(doc);
     setDocuments((prev) => {
@@ -341,6 +344,7 @@ export function KnowledgeBasePage() {
     });
     setSuccessMessage(message);
     await loadDocuments(0);
+    if (activeUserIdRef.current !== expectedUserId) return;
     if (reloadChunksToo) {
       await loadChunks(doc.id, 0);
     }
@@ -349,50 +353,60 @@ export function KnowledgeBasePage() {
   const handleUploadFile = async (
     payload: UploadDocumentPayload
   ): Promise<boolean> => {
+    const expectedUserId = activeUserIdRef.current;
     setIsMutating(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
       const token = await acquireToken(false);
-      if (!token) return false;
+      if (!token || activeUserIdRef.current !== expectedUserId) return false;
       const res = await apiClient.uploadDocument(token, payload);
+      if (activeUserIdRef.current !== expectedUserId) return false;
       if (res.correlationId) setLastCorrelationId(res.correlationId);
       if (!res.ok || !res.data) {
         setErrorMessage(formatApiError(res, "Document upload failed."));
         return false;
       }
       await applyMutationResult(
+        expectedUserId,
         res.data,
         `Uploaded "${res.data.title}" (${res.data.ingestion_status}, ${res.data.chunk_count} chunks).`
       );
       return true;
     } finally {
-      setIsMutating(false);
+      if (activeUserIdRef.current === expectedUserId) {
+        setIsMutating(false);
+      }
     }
   };
 
   const handleCreateNote = async (
     payload: CreateManualNotePayload
   ): Promise<boolean> => {
+    const expectedUserId = activeUserIdRef.current;
     setIsMutating(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
       const token = await acquireToken(false);
-      if (!token) return false;
+      if (!token || activeUserIdRef.current !== expectedUserId) return false;
       const res = await apiClient.createManualNote(token, payload);
+      if (activeUserIdRef.current !== expectedUserId) return false;
       if (res.correlationId) setLastCorrelationId(res.correlationId);
       if (!res.ok || !res.data) {
         setErrorMessage(formatApiError(res, "Failed to create manual note."));
         return false;
       }
       await applyMutationResult(
+        expectedUserId,
         res.data,
         `Created manual note "${res.data.title}" (${res.data.chunk_count} chunks).`
       );
       return true;
     } finally {
-      setIsMutating(false);
+      if (activeUserIdRef.current === expectedUserId) {
+        setIsMutating(false);
+      }
     }
   };
 
@@ -400,24 +414,29 @@ export function KnowledgeBasePage() {
     documentId: string,
     payload: UpdateDocumentPayload
   ) => {
+    const expectedUserId = activeUserIdRef.current;
     setIsMutating(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
       const token = await acquireToken(false);
-      if (!token) return;
+      if (!token || activeUserIdRef.current !== expectedUserId) return;
       const res = await apiClient.updateDocument(token, documentId, payload);
+      if (activeUserIdRef.current !== expectedUserId) return;
       if (res.correlationId) setLastCorrelationId(res.correlationId);
       if (!res.ok || !res.data) {
         setErrorMessage(formatApiError(res, "Failed to update metadata."));
         return;
       }
       await applyMutationResult(
+        expectedUserId,
         res.data,
         `Updated metadata for "${res.data.title}".`
       );
     } finally {
-      setIsMutating(false);
+      if (activeUserIdRef.current === expectedUserId) {
+        setIsMutating(false);
+      }
     }
   };
 
@@ -425,13 +444,15 @@ export function KnowledgeBasePage() {
     documentId: string,
     payload: ConfirmDocumentPayload
   ) => {
+    const expectedUserId = activeUserIdRef.current;
     setIsMutating(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
       const token = await acquireToken(false);
-      if (!token) return;
+      if (!token || activeUserIdRef.current !== expectedUserId) return;
       const res = await apiClient.confirmDocument(token, documentId, payload);
+      if (activeUserIdRef.current !== expectedUserId) return;
       if (res.correlationId) setLastCorrelationId(res.correlationId);
       if (!res.ok || !res.data) {
         setErrorMessage(
@@ -440,44 +461,54 @@ export function KnowledgeBasePage() {
         return;
       }
       await applyMutationResult(
+        expectedUserId,
         res.data,
         `Verification set to ${VERIFICATION_META[res.data.verification_status].label} (${EPISTEMIC_META[res.data.epistemic_tier].label}).`
       );
     } finally {
-      setIsMutating(false);
+      if (activeUserIdRef.current === expectedUserId) {
+        setIsMutating(false);
+      }
     }
   };
 
   const handleReindex = async (documentId: string) => {
+    const expectedUserId = activeUserIdRef.current;
     setIsMutating(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
       const token = await acquireToken(false);
-      if (!token) return;
+      if (!token || activeUserIdRef.current !== expectedUserId) return;
       const res = await apiClient.reindexDocument(token, documentId);
+      if (activeUserIdRef.current !== expectedUserId) return;
       if (res.correlationId) setLastCorrelationId(res.correlationId);
       if (!res.ok || !res.data) {
         setErrorMessage(formatApiError(res, "Reindex failed."));
         return;
       }
       await applyMutationResult(
+        expectedUserId,
         res.data,
         `Reindexed "${res.data.title}" (${res.data.chunk_count} chunks).`
       );
     } finally {
-      setIsMutating(false);
+      if (activeUserIdRef.current === expectedUserId) {
+        setIsMutating(false);
+      }
     }
   };
 
   const handleDelete = async (documentId: string) => {
+    const expectedUserId = activeUserIdRef.current;
     setIsMutating(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
       const token = await acquireToken(false);
-      if (!token) return;
+      if (!token || activeUserIdRef.current !== expectedUserId) return;
       const res = await apiClient.deleteDocument(token, documentId);
+      if (activeUserIdRef.current !== expectedUserId) return;
       if (res.correlationId) setLastCorrelationId(res.correlationId);
       if (!res.ok || !res.data) {
         setErrorMessage(formatApiError(res, "Failed to delete document."));
@@ -494,7 +525,9 @@ export function KnowledgeBasePage() {
       );
       await loadDocuments(0);
     } finally {
-      setIsMutating(false);
+      if (activeUserIdRef.current === expectedUserId) {
+        setIsMutating(false);
+      }
     }
   };
 

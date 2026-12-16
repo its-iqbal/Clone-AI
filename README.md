@@ -58,12 +58,25 @@ Iqbal-AI/
 
 ---
 
-## Planned Setup (Upcoming Milestones)
+## Local Development Setup & Usage
 
-> **Current Status:** Milestone 1.1 (Project Foundation and Git) complete. Application code and dependency installation begin in Milestone 1.2+.
+> **Current Status:** **Phase 2 Complete (Milestones 1.1–2.6).** Text Chat, Firebase Auth + Server-Side RBAC, Versioned Personality Engine, Document Ingestion & Scope-Filtered RAG (`MongoNumpyVectorStore`), and the Frontend Owner Console are implemented and tested locally. Phases 3–5 (Long-Term Memory, Voice/Avatar, HITL Agents, and full production infrastructure hardening) remain upcoming.
+>
+> **Important:** Passing local automated and emulator tests does **not** constitute production deployment readiness; see [Security Policy — Production Deployment Blockers](docs/SECURITY_POLICY.md#8-phase-2-implemented-controls-known-limitations--production-deployment-blockers).
 
-1. **Configure Environment:** Copy `backend/.env.example` to `backend/.env` and populate local values (never commit `.env`).
-2. **Backend Dependencies (Milestone 1.2):** Activate `.venv` and install backend dependencies from `backend/pyproject.toml`.
-3. **Database Setup (Milestone 1.2):** Run `scripts/setup_mongo_indexes.py` to initialize MongoDB indexes and collection-scoped least-privilege roles.
-4. **Frontend Setup (Milestone 1.3):** Scaffold and install Vite + React + TypeScript dependencies in `frontend/`.
-5. **Owner Bootstrap (Milestone 1.4):** Provision the initial `OWNER` account via `scripts/bootstrap_owner.py` using the Firebase Auth Emulator (local) or Firebase Auth (production).
+1. **Configure Backend Environment:** Copy `backend/.env.example` to `backend/.env`, set a real `GEMINI_API_KEY`, and configure `MONGODB_URI`, `FIREBASE_PROJECT_ID`, and local `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099` (never commit `.env`).
+2. **Backend Dependencies:** Use the root virtual environment (`.venv`, Python 3.14.2) with dependencies from `backend/pyproject.toml`.
+3. **Database Indexes:** Run `.\.venv\Scripts\python.exe scripts\setup_mongo_indexes.py` to initialize MongoDB indexes on `iqbal_ai`.
+4. **Owner Bootstrap:** Provision the first `OWNER` account via `.\.venv\Scripts\python.exe scripts\bootstrap_owner.py` against the Firebase Auth Emulator (local) or Firebase Auth (production).
+5. **Run Local Stack:**
+   - **Firebase Auth Emulator:** `firebase emulators:start --only auth --project iqbal-ai-local`
+   - **FastAPI Backend:** `uvicorn app.main:app --host 127.0.0.1 --port 8000` (inside `backend/`)
+   - **Frontend Dashboard:** `npm run dev -- --host 127.0.0.1 --port 5173` (inside `frontend/`, with `VITE_USE_FIREBASE_EMULATOR=true` in local dev)
+
+### Implemented API Surface (Phase 1–2)
+- `GET /api/v1/health`, `GET /api/v1/health/db` — application liveness and MongoDB connectivity
+- `GET /api/v1/auth/me`, `/api/v1/users/*` — Firebase-verified identity and OWNER-only user management
+- `GET /api/v1/audit/logs` — append-only audit inspection (`OWNER` full, `REVIEWER` sanitized)
+- `POST /api/v1/chat`, `GET /api/v1/conversations`, `GET /api/v1/conversations/{id}/messages` — personality- & RAG-grounded chat with live citation scope verification
+- `GET /api/v1/personality/active`, `GET|POST /api/v1/personality/versions`, `POST /api/v1/personality/versions/{version}/activate` — versioned persona management
+- `POST /api/v1/documents/upload`, `POST /api/v1/documents/notes`, `GET|PATCH|DELETE /api/v1/documents/*`, `POST /confirm`, `POST /reindex`, `GET /chunks` — OWNER-only document lifecycle and explicit verification

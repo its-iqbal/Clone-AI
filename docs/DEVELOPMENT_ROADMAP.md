@@ -1,7 +1,7 @@
 # Development Roadmap — IQBAL AI
 
-**Document Version:** 1.1  
-**Status:** Refined — Pending Owner Review  
+**Document Version:** 1.2
+**Status:** Phase 1 & Phase 2 Complete (Phases 3–5 Planned)
 **Approach:** Iterative, Phase-Gated Engineering (Text Chat First; Verify Every Milestone)
 
 ---
@@ -107,17 +107,19 @@ flowchart LR
   - Mocked `LLMProvider` unit tests for `POST /api/v1/chat` (including `CONFIDENTIAL` conversation isolation and proving a matching `visibility_scope` does not grant access to another user's conversation without explicit sharing).
   - Live manual smoke test with Gemini API key in `backend/.env`.
 - **Expected Successful Output:** Authenticated user sends a text message in React UI, receives a persisted Gemini response tagged with `epistemic_tier`, and messages are stored in MongoDB with inherited `visibility_scope`.
-- **Completion Criteria:** End-to-end authenticated text chat works locally and all Phase 1 unit/integration tests pass.
+- **Status:** **Completed** — Milestones 1.1–1.5 implemented and verified (FastAPI + PyMongo async foundation, React + Tailwind v4 dashboard, Firebase Auth Emulator + server-side RBAC + single-OWNER bootstrap + sanitized `REVIEWER` audit viewer, Gemini chat with concurrent turn guards and per-user rate limiting).
 
 ---
 
 ## Phase 2: Personality Engine & Personal Knowledge Base (RAG)
-- **Objectives:**
-  - Implement `personality` module (versioned profiles, role-aware tone, epistemic guardrails).
-  - Implement `knowledge` module: document ingestion (preserving provenance and defaulting to `verification_status = "UNVERIFIED"`—never auto-promoting uploaded documents to `VERIFIED_FACT`), deterministic chunking, configurable `EmbeddingProvider` (storing `embedding_model`, `embedding_model_version`, `embedding_dimensions`), and `MongoNumpyVectorStore` (`numpy==2.5.5`) behind `VectorStoreProvider`.
-  - Enforce pre-retrieval `visibility_scope` filtering, classify uploaded/retrieved text as untrusted input, and return citations + `epistemic_tier` + `verification_status`.
-  - Build Owner Console UI for document upload, scope assignment, and personality editing.
-- **Deliverables:** Scope-safe RAG pipeline with citation cards and automated tests proving `GUEST` cannot retrieve `PRIVATE`/`CONFIDENTIAL` chunks.
+- **Status:** **Completed (Milestones 2.1–2.6)**
+- **Implemented Deliverables:**
+  - `personality` module (`Milestone 2.1`): immutable versioned profiles, default `"Iqbal Core Persona v1"`, role-aware communication tone/guidance, atomic compare-and-swap active pointer (`personality_state`), and confirmation-gated activation.
+  - AI & Vector Providers (`Milestone 2.2`): `EmbeddingProvider` / `GeminiEmbeddingProvider` (`gemini-embedding-001` configurable), `VectorStoreProvider` / `MongoNumpyVectorStore` (`numpy`) with pre-filtering by `visibility_scope`, deterministic incremental scoring, and fail-closed less-restrictive metadata quarantine.
+  - `knowledge` ingestion & document API (`Milestone 2.3`): streaming 5 MB limit, in-memory PDF (`pypdf`)/TXT/Markdown/JSON extraction and manual notes, deterministic chunking, `UNVERIFIED` (`AI_INFERENCE`) default, explicit `OWNER` verification/revocation, fail-closed cleanup/reindexing, and non-vector chunk inspection.
+  - Personality + RAG Chat Integration (`Milestone 2.4`): scope-safe `RAGRetrievalService`, prompt-injection boundary tagging, grounded `CitationRecord` persistence, server-side `epistemic_tier` derivation, and live citation scope re-verification on history reads (`Milestone 2.6`).
+  - Frontend Owner Console & Production Hardening (`Milestones 2.5–2.6`): Knowledge Base (`/knowledge`), My Personality (`/personality`, `OWNER` console + `TRUSTED` read-only view), Chat citation cards, security headers (`Cache-Control: no-store`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, prod HSTS), sanitized 422 responses, app-scoped provider caching, and frontend auth race guards.
+- **Note:** Long-term memory (Phase 3), Voice/Avatar rendering (Phase 4), HITL Agents (Phase 5), and full distributed production infrastructure remain pending.
 
 ---
 

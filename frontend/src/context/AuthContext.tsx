@@ -65,8 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const firebaseUserRef = useRef<User | null>(null);
+  const profileSeqRef = useRef(0);
 
   const loadBackendProfile = useCallback(async (fbUser: User | null) => {
+    const seq = ++profileSeqRef.current;
+
     if (!fbUser) {
       setUser(null);
       setStatus("unauthenticated");
@@ -77,7 +80,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus("loading");
     try {
       const token = await fbUser.getIdToken();
-      const result = await apiClient.getCurrentUser(token);
+      if (seq !== profileSeqRef.current) return;
+
+      let result = await apiClient.getCurrentUser(token);
+      if (seq !== profileSeqRef.current) return;
+
+      // Retry once with forced refresh on initial 401 before dropping session.
+      if (result.statusCode === 401) {
+        const refreshedToken = await fbUser.getIdToken(true);
+        if (seq !== profileSeqRef.current) return;
+        result = await apiClient.getCurrentUser(refreshedToken);
+        if (seq !== profileSeqRef.current) return;
+      }
 
       if (result.ok && result.data) {
         setUser(result.data);
@@ -107,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         result.errorMessage ?? "Unable to verify your session with the backend."
       );
     } catch {
+      if (seq !== profileSeqRef.current) return;
       setUser(null);
       setStatus("error");
       setErrorMessage("Unable to retrieve authentication token.");
@@ -133,12 +148,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    profileSeqRef.current += 1;
+    firebaseUserRef.current = null;
     setErrorMessage(null);
     clearAllChatSessionStorage();
-    await signOutUser();
-    firebaseUserRef.current = null;
-    setUser(null);
-    setStatus("unauthenticated");
+    try {
+      await signOutUser();
+    } finally {
+      firebaseUserRef.current = null;
+      setUser(null);
+      setStatus("unauthenticated");
+    }
   }, []);
 
   const getAccessToken = useCallback(

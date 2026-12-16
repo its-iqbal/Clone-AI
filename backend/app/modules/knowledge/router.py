@@ -1,5 +1,6 @@
 """Authenticated OWNER-only HTTP endpoints for IQBAL AI Knowledge Base."""
 
+import hashlib
 from pathlib import PureWindowsPath
 from typing import Any
 
@@ -88,10 +89,27 @@ _ALLOWED_UPLOAD_FORM_FIELDS: frozenset[str] = frozenset(
 
 
 def get_embedding_provider(
+    request: Request,
     settings: Settings = Depends(get_settings),
 ) -> EmbeddingProvider:
-    """FastAPI dependency providing the configured EmbeddingProvider adapter."""
-    return GeminiEmbeddingProvider.from_settings(settings)
+    """FastAPI dependency providing an app-scoped EmbeddingProvider adapter."""
+    api_key_digest = hashlib.sha256(settings.GEMINI_API_KEY.encode("utf-8")).hexdigest()
+    cache_key = (
+        settings.EMBEDDING_MODEL,
+        settings.EMBEDDING_MODEL_VERSION,
+        settings.EMBEDDING_DIMENSIONS,
+        settings.EMBEDDING_BATCH_SIZE,
+        settings.EMBEDDING_TIMEOUT_SECONDS,
+        api_key_digest,
+    )
+    cached_key = getattr(request.app.state, "embedding_provider_key", None)
+    cached_provider = getattr(request.app.state, "embedding_provider", None)
+    if cached_provider is not None and cached_key == cache_key:
+        return cached_provider
+    provider = GeminiEmbeddingProvider.from_settings(settings)
+    request.app.state.embedding_provider = provider
+    request.app.state.embedding_provider_key = cache_key
+    return provider
 
 
 def get_vector_store(

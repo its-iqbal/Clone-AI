@@ -1,7 +1,7 @@
 # System Architecture — IQBAL AI
 
-**Document Version:** 1.1  
-**Status:** Refined — Pending Owner Review  
+**Document Version:** 1.2
+**Status:** Updated for Phase 2 Implementation (Milestones 1.1–2.6 Complete)
 **Architectural Style:** Modular Monolith with Replaceable Provider Adapters
 
 ---
@@ -145,9 +145,11 @@ All Phase 1–2 dependencies were verified directly against PyPI release metadat
 | `pydantic-core` | `2.50.5` | `cp314-win_amd64.whl` | Native binary wheel for Python 3.14 Windows. |
 | `pydantic-settings` | `2.16.4` | `py3-none-any.whl` | Env configuration management. |
 | `pymongo` | `4.20.2` | `cp314-win_amd64.whl` | Use `pymongo.AsyncMongoClient`; **do not use deprecated `motor`**. |
-| `google-genai` | `3.7.0` | `py3-none-any.whl` | Official unified Gemini SDK (replaces deprecated `google-generativeai`). |
+| `google-genai` | `3.9.0` | `py3-none-any.whl` | Official unified Gemini SDK (replaces deprecated `google-generativeai`). |
 | `firebase-admin` | `7.8.0` | `py3-none-any.whl` | Transitive `cryptography` (`51.0.1` `abi3`/`cp314`) and `grpcio` (`1.86.0` `cp314-win_amd64.whl`) both have Windows 3.14 wheels. |
 | `numpy` | `2.5.5` | `cp314-win_amd64.whl` | Used by `MongoNumpyVectorStore` for cosine similarity. |
+| `pypdf` | `7.4.0` | `py3-none-any.whl` | In-memory PDF text extraction for Knowledge Base ingestion. |
+| `python-multipart` | `0.0.34` | `py3-none-any.whl` | Bounded multipart document upload streaming in FastAPI. |
 | `httpx` | `0.29.0` | `py3-none-any.whl` | FastAPI `TestClient` / async HTTP testing. |
 | `pytest` / `pytest-asyncio` | `9.2.0` / `1.5.0` | `py3-none-any.whl` | Async unit & integration test runner. |
 | `elevenlabs` *(Phase 4)* | `2.81.0` | `py3-none-any.whl` | Verified Python 3.14 classifier; deferred until Phase 4. |
@@ -181,3 +183,11 @@ Iqbal-AI/
 │   └── vite.config.ts
 └── scripts/                    # DB index/role setup, backup/restore helpers
 ```
+
+---
+
+## 8. Phase 2 Implemented Architecture & Boundaries (Actual State)
+
+- **Active Backend Routers (`/api/v1`):** `/health`, `/health/db`, `/auth/me`, `/users/*`, `/audit/logs`, `/chat`, `/conversations/*`, `/documents/*`, `/personality/*`. (`memory`, `voice`, `agents`, and `avatar` runtime endpoints are intentionally not mounted yet — planned for Phases 3–5.)
+- **Implemented Providers (`backend/app/providers/`):** `GeminiLLMProvider` (default configurable `gemini-3.5-flash-lite`), `GeminiEmbeddingProvider` (default configurable `gemini-embedding-001`, 768 dims), and `MongoNumpyVectorStore`, cached per app settings on `app.state`.
+- **Implemented Frontend Routes (`frontend/src/`):** `/login`, `/` (Overview), `/chat` (Gemini + Personality + grounded Citation cards), `/knowledge` (`OWNER` console), `/personality` (`OWNER` version console + `TRUSTED` read-only view), `/users` (`OWNER`), `/audit` (`OWNER` + sanitized `REVIEWER`), plus explicit planned placeholders for Memory, Voice & Avatar, Agents & Tasks, and Settings.

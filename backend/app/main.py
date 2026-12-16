@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import Settings, get_settings
 from app.core.database import db_manager
-from app.core.exceptions import register_exception_handlers
+from app.core.exceptions import apply_security_headers, register_exception_handlers
 from app.core.health import router as health_router
 from app.core.logging import (
     configure_logging,
@@ -69,10 +69,16 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     async def correlation_id_middleware(request: Request, call_next) -> Response:
         raw_cid = request.headers.get("X-Correlation-ID")
         cid = validate_correlation_id(raw_cid)
+        request.state.correlation_id = cid
         token = correlation_id_ctx.set(cid)
         try:
             response = await call_next(request)
-            response.headers["X-Correlation-ID"] = cid
+            apply_security_headers(
+                response,
+                request_path=request.url.path,
+                settings=settings,
+                correlation_id=cid,
+            )
             return response
         finally:
             correlation_id_ctx.reset(token)

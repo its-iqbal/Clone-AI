@@ -1,7 +1,7 @@
 # Security Policy — IQBAL AI
 
-**Document Version:** 1.1  
-**Status:** Refined — Pending Owner Review  
+**Document Version:** 1.2
+**Status:** Updated for Phase 2 Completion (Milestone 2.6 Hardening)
 **Security Posture:** Defense-in-Depth, Least Privilege, Epistemic & Operational Safety
 
 > **Important Disclaimer:** No software system—especially one integrating external AI models and network APIs—can be guaranteed **100% secure**. This policy establishes layered engineering controls to minimize risk, limit blast radius, and ensure full auditability.
@@ -91,3 +91,23 @@ Every security-relevant event writes an immutable record to `audit_logs` with `c
 1. **API Key Compromise:** Revoke key at provider, rotate `.env`/Secret Manager, and inspect `audit_logs`.
 2. **Account Compromise:** Set `users.is_active = false` and revoke Firebase refresh tokens via `firebase-admin`.
 3. **Data Loss / Corruption:** Restore from the latest verified `mongodump` / cloud snapshot and verify indexes.
+
+---
+
+## 8. Phase 2 Implemented Controls, Known Limitations & Production Deployment Blockers
+
+### Implemented Controls (Through Milestone 2.6)
+- Server-side Firebase JWT verification + invitation-only MongoDB `users` lookup (no auto-provisioning; disabled accounts rejected) + single-`OWNER` unique partial index.
+- Role-derived scopes resolved exclusively server-side; immutable conversation `visibility_scope`, `CONFIDENTIAL` `OWNER`-isolation, and live parent-document re-verification stripping historical citations when a cited document is tightened or deleted.
+- Fail-closed RAG metadata synchronization with strict chunk quarantine, explicit `OWNER` verification gate (`UNVERIFIED` -> `AI_INFERENCE` only), untrusted-input tag sanitization, and sanitized 422 validation errors (omitting raw rejected `input`).
+- Defensive HTTP response headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on non-health API endpoints, `Strict-Transport-Security` when `APP_ENV=production`).
+- Frontend `OWNER`-only route enforcement on `/knowledge` & `/users`, read-only `TRUSTED` projection on `/personality`, `401` single-refresh retry restricted to idempotent `GET` requests, and account-switch state isolation.
+
+### Known Limitations & Production Deployment Blockers
+Passing local automated tests and Firebase Emulator browser tests does **not** certify production readiness. The following blockers must be completed before deploying to production:
+1. **MongoDB Auth & Least-Privilege Roles:** Local development runs standalone MongoDB without `--auth`; production must enable authentication and provision a collection-scoped `iqbal_app_rw` user denying `update`/`remove` on `audit_logs`.
+2. **Replica Set for Multi-Document Transactions:** Standalone MongoDB lacks multi-document ACID transactions across `conversations`/`messages` and `documents`/`document_chunks`; production requires a MongoDB Replica Set (or Atlas cluster).
+3. **Distributed Rate Limiting & Turn Locks:** `InMemoryUserRateLimiter`, `ConversationTurnGuard`, `DocumentOperationGuard`, and `PersonalityOperationGuard` are process-local in Python memory and will not coordinate across multiple Uvicorn workers/instances (requires Redis or distributed locking before horizontal scaling).
+4. **Reverse Proxy, TLS & Network Security:** HTTPS termination, strict ingress firewalling, trusted proxy headers, and `APP_ENV=production` validation (`CORS_ALLOWED_ORIGINS`, `FIREBASE_PROJECT_ID`, secret manager injection) must be configured in deployment infrastructure.
+5. **Production Firebase Credentials & Token Revocation:** Production Firebase project credentials must be wired and emulator flags kept disabled.
+6. **Verified Backups & Scale Vector Store:** Automated `mongodump` backup/restore drills and evaluation of Atlas Vector Search / Qdrant once chunk volume exceeds `RAG_MAX_CANDIDATE_CHUNKS` (`5000` default) remain scheduled for Phase 5.

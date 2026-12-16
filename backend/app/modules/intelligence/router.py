@@ -1,5 +1,6 @@
 """Authenticated HTTP endpoints for IQBAL AI chat and conversations."""
 
+import hashlib
 from typing import Any
 
 from bson import ObjectId
@@ -56,9 +57,25 @@ chat_router = APIRouter(prefix="/chat", tags=["chat"])
 conversations_router = APIRouter(prefix="/conversations", tags=["conversations"])
 
 
-def get_llm_provider(settings: Settings = Depends(get_settings)) -> LLMProvider:
-    """FastAPI dependency providing the configured LLMProvider adapter."""
-    return GeminiLLMProvider.from_settings(settings)
+def get_llm_provider(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> LLMProvider:
+    """FastAPI dependency providing an app-scoped LLMProvider adapter."""
+    api_key_digest = hashlib.sha256(settings.GEMINI_API_KEY.encode("utf-8")).hexdigest()
+    cache_key = (
+        settings.LLM_MODEL,
+        settings.LLM_TIMEOUT_SECONDS,
+        api_key_digest,
+    )
+    cached_key = getattr(request.app.state, "llm_provider_key", None)
+    cached_provider = getattr(request.app.state, "llm_provider", None)
+    if cached_provider is not None and cached_key == cache_key:
+        return cached_provider
+    provider = GeminiLLMProvider.from_settings(settings)
+    request.app.state.llm_provider = provider
+    request.app.state.llm_provider_key = cache_key
+    return provider
 
 
 def get_conversation_repository(
@@ -131,6 +148,7 @@ def get_intelligence_service(
     turn_guard: ConversationTurnGuard = Depends(get_conversation_turn_guard),
     personality_service: PersonalityService = Depends(get_personality_service),
     rag_retrieval_service: RAGRetrievalService = Depends(get_rag_retrieval_service),
+    knowledge_repo: KnowledgeRepository = Depends(get_knowledge_repository),
     settings: Settings = Depends(get_settings),
 ) -> IntelligenceService:
     """FastAPI dependency constructing IntelligenceService."""
@@ -143,6 +161,7 @@ def get_intelligence_service(
         turn_guard=turn_guard,
         personality_service=personality_service,
         rag_retrieval_service=rag_retrieval_service,
+        knowledge_repo=knowledge_repo,
         max_history_messages=settings.LLM_MAX_HISTORY_MESSAGES,
     )
 

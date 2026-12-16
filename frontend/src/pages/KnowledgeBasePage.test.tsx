@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthContext, type AuthContextValue } from "../context/AuthContext";
@@ -379,5 +379,95 @@ describe("KnowledgeBasePage", () => {
     expect(await screen.findByText("Owner 2 Doc")).toBeInTheDocument();
     expect(listSpy).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/cid: cid-429/i)).not.toBeInTheDocument();
+  });
+
+  it("discards in-flight mutation results if user changes mid-request", async () => {
+    const doc1 = makeDocument({ id: "doc-u1", title: "Owner 1 Doc" });
+    const doc2 = makeDocument({ id: "doc-u2", title: "Owner 2 Clean Doc" });
+
+    vi.spyOn(apiClient, "listDocuments")
+      .mockResolvedValueOnce({
+        ok: true,
+        statusCode: 200,
+        data: { items: [doc1], total: 1, limit: 10, skip: 0 },
+        correlationId: "cid-list-1",
+        errorMessage: null,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        statusCode: 200,
+        data: { items: [doc2], total: 1, limit: 10, skip: 0 },
+        correlationId: "cid-list-2",
+        errorMessage: null,
+      });
+
+    vi.spyOn(apiClient, "getDocument").mockResolvedValueOnce({
+      ok: true,
+      statusCode: 200,
+      data: doc1,
+      correlationId: "cid-det-1",
+      errorMessage: null,
+    });
+    const chunksSpy = vi
+      .spyOn(apiClient, "listDocumentChunks")
+      .mockResolvedValue({
+        ok: true,
+        statusCode: 200,
+        data: { document_id: doc1.id, items: [], total: 0, limit: 10, skip: 0 },
+        correlationId: "cid-ch-1",
+        errorMessage: null,
+      });
+
+    let resolveSlowUpdate:
+      | ((value: Awaited<ReturnType<typeof apiClient.updateDocument>>) => void)
+      | null = null;
+    vi.spyOn(apiClient, "updateDocument").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSlowUpdate = resolve;
+        })
+    );
+
+    const { rerender } = render(
+      <AuthContext.Provider value={makeAuth("OWNER", "owner-1")}>
+        <MemoryRouter>
+          <KnowledgeBasePage />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+
+    fireEvent.click(await screen.findByText("Owner 1 Doc"));
+    const editTitleInput = await screen.findByLabelText("Edit Title");
+    fireEvent.change(editTitleInput, {
+      target: { value: "Stale Owner 1 Update" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save Metadata/i }));
+
+    // Switch user while updateDocument is still in flight.
+    rerender(
+      <AuthContext.Provider value={makeAuth("OWNER", "owner-2")}>
+        <MemoryRouter>
+          <KnowledgeBasePage />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+    expect(await screen.findByText("Owner 2 Clean Doc")).toBeInTheDocument();
+
+    const chunksCallsBeforeResolve = chunksSpy.mock.calls.length;
+    await act(async () => {
+      resolveSlowUpdate?.({
+        ok: true,
+        statusCode: 200,
+        data: { ...doc1, title: "Stale Owner 1 Update" },
+        correlationId: "cid-stale-upd",
+        errorMessage: null,
+      });
+    });
+
+    expect(
+      screen.queryByText(/Stale Owner 1 Update/i)
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Owner 2 Clean Doc")).toBeInTheDocument();
+    expect(chunksSpy).toHaveBeenCalledTimes(chunksCallsBeforeResolve);
   });
 });
