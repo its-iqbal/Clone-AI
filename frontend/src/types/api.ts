@@ -110,11 +110,21 @@ export type MessageSender = "USER" | "TWIN" | "SYSTEM";
 
 export type ConversationChannel = "TEXT" | "VOICE" | "AVATAR";
 
+export type VerificationStatus =
+  | "UNVERIFIED"
+  | "OWNER_CONFIRMED"
+  | "INDEPENDENTLY_VERIFIED";
+
 export interface CitationRecord {
   document_id: string;
   chunk_id: string;
   title: string;
   visibility_scope?: VisibilityScope | null;
+  chunk_index?: number | null;
+  epistemic_tier?: EpistemicTier | null;
+  verification_status?: VerificationStatus | null;
+  source_origin?: string | null;
+  score?: number | null;
 }
 
 export interface AttachmentRecord {

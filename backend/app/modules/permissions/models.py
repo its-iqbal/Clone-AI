@@ -23,6 +23,14 @@ class VisibilityScope(StrEnum):
     CONFIDENTIAL = "CONFIDENTIAL"
 
 
+class VerificationStatus(StrEnum):
+    """Document/chunk verification status (defaults to UNVERIFIED on upload)."""
+
+    UNVERIFIED = "UNVERIFIED"
+    OWNER_CONFIRMED = "OWNER_CONFIRMED"
+    INDEPENDENTLY_VERIFIED = "INDEPENDENTLY_VERIFIED"
+
+
 SCOPE_RANK: dict[VisibilityScope, int] = {
     VisibilityScope.PUBLIC: 0,
     VisibilityScope.TRUSTED: 1,

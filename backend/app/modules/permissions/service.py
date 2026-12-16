@@ -82,6 +82,13 @@ def is_scope_at_least_as_restrictive(
     return SCOPE_RANK[child_scope] >= SCOPE_RANK[parent_scope]
 
 
+def is_scope_no_more_restrictive(
+    source_scope: VisibilityScope, container_scope: VisibilityScope
+) -> bool:
+    """Return True if `source_scope` is no stricter than `container_scope`."""
+    return SCOPE_RANK[source_scope] <= SCOPE_RANK[container_scope]
+
+
 def reject_protected_field_updates(payload: Mapping[str, Any]) -> None:
     """Reject client payloads attempting to alter ownership, sharing, role, or scopes."""
     forbidden = PROTECTED_MUTATION_FIELDS.intersection(payload.keys())
@@ -176,7 +183,7 @@ def can_access_citation(
     message: MessageAccessResource,
     parent_conversation: ConversationAccessResource | None = None,
 ) -> bool:
-    """Return True only if user may read both the message and citation scope."""
+    """Return True only if user may read the message and citation is permitted."""
     if not can_access_message(
         user, message, parent_conversation, ConversationAction.READ
     ):
@@ -184,7 +191,7 @@ def can_access_citation(
     if citation.visibility_scope is not None:
         if not can_access_scope(user, citation.visibility_scope):
             return False
-        if not is_scope_at_least_as_restrictive(
+        if not is_scope_no_more_restrictive(
             citation.visibility_scope, message.visibility_scope
         ):
             return False

@@ -10,7 +10,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.intelligence.models import EpistemicTier
-from app.modules.permissions.models import VisibilityScope
+from app.modules.permissions.models import VerificationStatus, VisibilityScope
 
 
 class VectorStoreError(Exception):
@@ -46,14 +46,6 @@ class VectorMetadataSyncError(VectorStoreError):
         self.quarantine_attempted = quarantine_attempted
         self.quarantined_stale_count = quarantined_stale_count
         self.quarantine_failed = quarantine_failed
-
-
-class VerificationStatus(StrEnum):
-    """Document/chunk verification status (defaults to UNVERIFIED on upload)."""
-
-    UNVERIFIED = "UNVERIFIED"
-    OWNER_CONFIRMED = "OWNER_CONFIRMED"
-    INDEPENDENTLY_VERIFIED = "INDEPENDENTLY_VERIFIED"
 
 
 def _coerce_numeric_vector(raw: Any, *, label: str) -> tuple[float, ...]:

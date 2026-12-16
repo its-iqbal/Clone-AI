@@ -46,6 +46,7 @@ from app.modules.permissions.service import (
     filter_authorized_citations,
     get_effective_scopes,
     has_role,
+    is_scope_no_more_restrictive,
     reject_protected_field_updates,
 )
 
@@ -420,17 +421,80 @@ def test_cross_user_message_citation_attachment_and_filters() -> None:
     assert filter_authorized_citations(charlie, msg, conv) == []
     assert filter_authorized_attachments(charlie, msg, conv) == []
 
-    # Shared TRUSTED user (bob) sees TRUSTED items only, never PRIVATE/CONFIDENTIAL
+    # Shared TRUSTED user (bob) sees TRUSTED citation, never PRIVATE citation
     assert can_access_message(bob, msg, conv) is True
     assert filter_authorized_citations(bob, msg, conv) == [pub_cit]
     assert filter_authorized_attachments(bob, msg, conv) == [trusted_att]
 
-    # System OWNER sees all citations and attachments
-    assert filter_authorized_citations(system_owner, msg, conv) == [pub_cit, priv_cit]
+    # System OWNER cannot read a PRIVATE citation inside a weaker TRUSTED message
+    # (citation must satisfy SCOPE_RANK[citation] <= SCOPE_RANK[message])
+    assert filter_authorized_citations(system_owner, msg, conv) == [pub_cit]
     assert filter_authorized_attachments(system_owner, msg, conv) == [
         trusted_att,
         conf_att,
     ]
+
+    # PUBLIC citation inside TRUSTED / PRIVATE / CONFIDENTIAL messages IS allowed for authorized viewers,
+    # whereas PRIVATE citation in a PUBLIC message is rejected even for OWNER.
+    public_cit = CitationAccessResource(
+        document_id="d-pub",
+        chunk_id="ch-pub",
+        title="Public Bio",
+        visibility_scope=VisibilityScope.PUBLIC,
+    )
+    private_msg = MessageAccessResource(
+        id="msg-priv",
+        conversation_id="conv-priv",
+        user_id="iqbal",
+        shared_with_user_ids=("alice",),
+        visibility_scope=VisibilityScope.PRIVATE,
+        citations=(public_cit, priv_cit),
+    )
+    private_conv = ConversationAccessResource(
+        id="conv-priv",
+        user_id="iqbal",
+        shared_with_user_ids=("alice",),
+        visibility_scope=VisibilityScope.PRIVATE,
+    )
+    confidential_msg = MessageAccessResource(
+        id="msg-conf",
+        conversation_id="conv-conf",
+        user_id="iqbal",
+        visibility_scope=VisibilityScope.CONFIDENTIAL,
+        citations=(public_cit, priv_cit),
+    )
+    confidential_conv = ConversationAccessResource(
+        id="conv-conf",
+        user_id="iqbal",
+        visibility_scope=VisibilityScope.CONFIDENTIAL,
+    )
+    public_msg = MessageAccessResource(
+        id="msg-pub",
+        conversation_id="conv-pub",
+        user_id="iqbal",
+        visibility_scope=VisibilityScope.PUBLIC,
+        citations=(public_cit, priv_cit),
+    )
+    public_conv = ConversationAccessResource(
+        id="conv-pub",
+        user_id="iqbal",
+        visibility_scope=VisibilityScope.PUBLIC,
+    )
+
+    assert filter_authorized_citations(system_owner, private_msg, private_conv) == [
+        public_cit,
+        priv_cit,
+    ]
+    assert filter_authorized_citations(
+        system_owner, confidential_msg, confidential_conv
+    ) == [public_cit, priv_cit]
+    assert filter_authorized_citations(system_owner, public_msg, public_conv) == [
+        public_cit
+    ]
+    # Alice (TRUSTED) cannot access PRIVATE message even if it holds a PUBLIC citation
+    assert can_access_citation(alice, public_cit, private_msg, private_conv) is False
+    assert is_scope_no_more_restrictive(VisibilityScope.PUBLIC, VisibilityScope.PRIVATE) is True
+    assert is_scope_no_more_restrictive(VisibilityScope.PRIVATE, VisibilityScope.PUBLIC) is False
 
     # Mismatched conversation_id or weaker child visibility fails closed
     wrong_conv_msg = MessageAccessResource(

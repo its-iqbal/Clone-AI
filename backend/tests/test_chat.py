@@ -272,9 +272,11 @@ async def test_chat_creation_continuation_history_and_epistemic_integrity(
         assert data1["assistant_message"]["visibility_scope"] == "TRUSTED"
         assert data1["model"] == "gemini-3.5-flash-lite"
 
-        # Prompt framing escaped closing tag and wrapped untrusted input
+        # Prompt framing injected active personality + epistemic rules & escaped untrusted input
         sent_req1 = llm.calls[0]
-        assert "NOT enabled yet" in sent_req1.system_instruction
+        assert "Active Personality Profile:" in sent_req1.system_instruction
+        assert "Iqbal Core Persona v1" in sent_req1.system_instruction
+        assert data1["conversation"]["personality_version"] == 1
         assert len(sent_req1.messages) == 1
         assert "<untrusted_user_input>" in sent_req1.messages[0].content
         assert "[untrusted_tag]" in sent_req1.messages[0].content
@@ -875,7 +877,8 @@ async def test_mixed_scope_citations_attachments_and_shared_recipient_privacy(
         assert [c["document_id"] for c in g_data["items"][0]["citations"]] == ["doc-pub"]
         assert [a["attachment_id"] for a in g_data["items"][0]["attachments"]] == ["att-pub"]
 
-        # OWNER (owner): sees full shared_with_user_ids and both PUBLIC + PRIVATE artifacts
+        # OWNER (owner): sees full shared_with_user_ids, attachments, and PUBLIC citation only
+        # (PRIVATE citation inside a PUBLIC message is blocked by SCOPE_RANK[citation] <= SCOPE_RANK[message])
         owner_msgs = await client.get(
             f"/api/v1/conversations/{shared_conv.id}/messages",
             headers={"Authorization": "Bearer tok-owner"},
@@ -886,8 +889,51 @@ async def test_mixed_scope_citations_attachments_and_shared_recipient_privacy(
             users["guest_a"].id,
             users["reviewer"].id,
         }
-        assert len(o_data["items"][0]["citations"]) == 2
+        assert [c["document_id"] for c in o_data["items"][0]["citations"]] == ["doc-pub"]
         assert len(o_data["items"][0]["attachments"]) == 2
+
+        # OWNER reading a PRIVATE message with a PUBLIC + PRIVATE citation sees both
+        priv_conv = await conv_repo.create_conversation(
+            user_id=users["owner"].id,
+            title="Owner Private Mixed Citations",
+            visibility_scope=VisibilityScope.PRIVATE,
+        )
+        await isolated_db["messages"].insert_one(
+            {
+                "conversation_id": priv_conv.id,
+                "user_id": priv_conv.user_id,
+                "shared_with_user_ids": [],
+                "visibility_scope": VisibilityScope.PRIVATE.value,
+                "sender": MessageSender.TWIN.value,
+                "content": "Private response citing public + private sources",
+                "epistemic_tier": EpistemicTier.MIXED.value,
+                "citations": [
+                    CitationRecord(
+                        document_id="doc-pub",
+                        chunk_id="chunk-1",
+                        title="Public Bio",
+                        visibility_scope=VisibilityScope.PUBLIC,
+                    ).model_dump(),
+                    CitationRecord(
+                        document_id="doc-priv",
+                        chunk_id="chunk-2",
+                        title="Private Salary Note",
+                        visibility_scope=VisibilityScope.PRIVATE,
+                    ).model_dump(),
+                ],
+                "attachments": [],
+                "created_at": now,
+            }
+        )
+        priv_msgs = await client.get(
+            f"/api/v1/conversations/{priv_conv.id}/messages",
+            headers={"Authorization": "Bearer tok-owner"},
+        )
+        assert priv_msgs.status_code == 200
+        assert [c["document_id"] for c in priv_msgs.json()["items"][0]["citations"]] == [
+            "doc-pub",
+            "doc-priv",
+        ]
 
 
 async def test_http_optimistic_version_conflict_returns_409_without_persisting_messages(

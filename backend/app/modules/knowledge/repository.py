@@ -1,5 +1,6 @@
 """MongoDB repositories for `documents`, `document_contents`, and chunk inspection."""
 
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -601,3 +602,38 @@ class KnowledgeRepository:
             return False
         res = await self._documents.delete_one({"_id": oid})
         return int(res.deleted_count) > 0
+
+    async def find_eligible_documents_for_retrieval(
+        self,
+        allowed_scopes: Iterable[VisibilityScope],
+    ) -> dict[str, DocumentRecord]:
+        """Return metadata for INDEXED, verified documents strictly within `allowed_scopes`.
+
+        Never fetches `document_contents`. Fail-closed on empty `allowed_scopes` and
+        excludes FAILED, PENDING, unverified-sync, and re-index-required documents.
+        """
+        scope_values = sorted({scope.value for scope in allowed_scopes})
+        if not scope_values:
+            return {}
+
+        query: dict[str, Any] = {
+            "visibility_scope": {"$in": scope_values},
+            "ingestion_status": IngestionStatus.INDEXED.value,
+            "metadata_sync_verified": True,
+            "requires_reindex": {"$ne": True},
+        }
+        cursor = self._documents.find(query)
+        docs = await cursor.to_list(length=5000)
+        eligible: dict[str, DocumentRecord] = {}
+        for doc in docs:
+            try:
+                record = self._to_record(doc)
+            except InvalidDocumentRecordError:
+                continue
+            if (
+                record.ingestion_status == IngestionStatus.INDEXED
+                and record.metadata_sync_verified
+                and not record.requires_reindex
+            ):
+                eligible[record.id] = record
+        return eligible

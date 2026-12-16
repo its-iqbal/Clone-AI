@@ -29,11 +29,13 @@ from app.modules.permissions.service import (
     AuthorizationError,
     build_conversation_access_filter,
     build_message_access_filter,
+    can_access_citation,
     can_access_message,
     filter_authorized_attachments,
-    filter_authorized_citations,
     is_scope_at_least_as_restrictive,
+    is_scope_no_more_restrictive,
 )
+from app.providers.vector_store import VerificationStatus
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +98,7 @@ class ConversationRepository:
         visibility_scope: VisibilityScope,
         channel: ConversationChannel = ConversationChannel.TEXT,
         shared_with_user_ids: list[str] | None = None,
+        personality_version: int = 0,
         now: datetime | None = None,
     ) -> ConversationRecord:
         """Persist a new conversation owned by `user_id`."""
@@ -107,7 +110,7 @@ class ConversationRepository:
             "title": title,
             "channel": channel.value,
             "visibility_scope": visibility_scope.value,
-            "personality_version": 0,
+            "personality_version": int(personality_version),
             "version": 1,
             "created_at": timestamp,
             "updated_at": timestamp,
@@ -154,15 +157,20 @@ class ConversationRepository:
         *,
         expected_version: int,
         updated_at: datetime,
+        personality_version: int | None = None,
     ) -> ConversationRecord:
         """Atomically advance `updated_at` and `version` or raise ConcurrencyError."""
         oid = _parse_object_id(conversation_id)
         if oid is None:
             raise ConversationConcurrencyError("Invalid conversation identifier.")
 
+        set_fields: dict[str, Any] = {"updated_at": updated_at}
+        if personality_version is not None:
+            set_fields["personality_version"] = int(personality_version)
+
         updated_doc = await self._collection.find_one_and_update(
             {"_id": oid, "version": expected_version},
-            {"$set": {"updated_at": updated_at}, "$inc": {"version": 1}},
+            {"$set": set_fields, "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
         )
         if updated_doc is None:
@@ -225,6 +233,27 @@ class MessageRepository:
                     if c.get("visibility_scope") is not None
                     else None
                 ),
+                chunk_index=(
+                    int(c["chunk_index"])
+                    if c.get("chunk_index") is not None
+                    else None
+                ),
+                epistemic_tier=(
+                    EpistemicTier(c["epistemic_tier"])
+                    if c.get("epistemic_tier") is not None
+                    else None
+                ),
+                verification_status=(
+                    VerificationStatus(c["verification_status"])
+                    if c.get("verification_status") is not None
+                    else None
+                ),
+                source_origin=(
+                    str(c["source_origin"])
+                    if c.get("source_origin") is not None
+                    else None
+                ),
+                score=float(c["score"]) if c.get("score") is not None else None,
             )
             for c in copied.get("citations", [])
         ]
@@ -264,13 +293,11 @@ class MessageRepository:
         msg_res = record.to_access_resource()
 
         allowed_citations = [
-            CitationRecord(
-                document_id=c.document_id,
-                chunk_id=c.chunk_id,
-                title=c.title,
-                visibility_scope=c.visibility_scope,
+            citation
+            for citation in record.citations
+            if can_access_citation(
+                user, citation.to_access_resource(), msg_res, conv_res
             )
-            for c in filter_authorized_citations(user, msg_res, conv_res)
         ]
         allowed_attachments = [
             AttachmentRecord(
@@ -294,6 +321,7 @@ class MessageRepository:
         user_content: str,
         assistant_content: str,
         assistant_epistemic_tier: EpistemicTier,
+        assistant_citations: list[CitationRecord] | None = None,
         user_created_at: datetime | None = None,
         message_scope: VisibilityScope | None = None,
     ) -> tuple[MessageRecord, MessageRecord]:
@@ -309,6 +337,16 @@ class MessageRepository:
             raise AuthorizationError(
                 "Message visibility_scope cannot be weaker than its parent conversation."
             )
+
+        safe_citations: list[dict[str, Any]] = []
+        for citation in assistant_citations or []:
+            if citation.visibility_scope is None:
+                continue
+            if not is_scope_no_more_restrictive(
+                citation.visibility_scope, effective_scope
+            ):
+                continue
+            safe_citations.append(citation.model_dump())
 
         t_user = user_created_at or utc_now_ms()
         t_twin = t_user + timedelta(milliseconds=1)
@@ -334,6 +372,7 @@ class MessageRepository:
             "sender": MessageSender.TWIN.value,
             "content": assistant_content,
             "epistemic_tier": assistant_epistemic_tier.value,
+            "citations": safe_citations,
             "created_at": t_twin,
         }
 

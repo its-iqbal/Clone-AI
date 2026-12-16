@@ -37,9 +37,20 @@ from app.modules.intelligence.service import (
     IntelligenceService,
     InvalidChatRequestError,
 )
+from app.modules.knowledge.repository import KnowledgeRepository
+from app.modules.knowledge.retrieval import RAGRetrievalService
+from app.modules.knowledge.router import (
+    get_embedding_provider,
+    get_knowledge_repository,
+    get_vector_store,
+)
 from app.modules.permissions.service import AuthorizationError
+from app.modules.personality.router import get_personality_service
+from app.modules.personality.service import PersonalityService
+from app.providers.embedding import EmbeddingProvider
 from app.providers.gemini_llm import GeminiLLMProvider
 from app.providers.llm import LLMProvider
+from app.providers.vector_store import VectorStoreProvider
 
 chat_router = APIRouter(prefix="/chat", tags=["chat"])
 conversations_router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -95,6 +106,22 @@ def get_conversation_turn_guard(request: Request) -> ConversationTurnGuard:
     return guard
 
 
+def get_rag_retrieval_service(
+    knowledge_repo: KnowledgeRepository = Depends(get_knowledge_repository),
+    embedding_provider: EmbeddingProvider = Depends(get_embedding_provider),
+    vector_store: VectorStoreProvider = Depends(get_vector_store),
+    settings: Settings = Depends(get_settings),
+) -> RAGRetrievalService:
+    """FastAPI dependency constructing scope-safe RAGRetrievalService."""
+    return RAGRetrievalService(
+        knowledge_repo=knowledge_repo,
+        embedding_provider=embedding_provider,
+        vector_store=vector_store,
+        top_k=settings.RAG_TOP_K,
+        min_score=settings.RAG_MIN_SIMILARITY_SCORE,
+    )
+
+
 def get_intelligence_service(
     conversation_repo: ConversationRepository = Depends(get_conversation_repository),
     message_repo: MessageRepository = Depends(get_message_repository),
@@ -102,6 +129,8 @@ def get_intelligence_service(
     audit_service: AuditService = Depends(get_audit_service),
     rate_limiter: InMemoryUserRateLimiter = Depends(get_chat_rate_limiter),
     turn_guard: ConversationTurnGuard = Depends(get_conversation_turn_guard),
+    personality_service: PersonalityService = Depends(get_personality_service),
+    rag_retrieval_service: RAGRetrievalService = Depends(get_rag_retrieval_service),
     settings: Settings = Depends(get_settings),
 ) -> IntelligenceService:
     """FastAPI dependency constructing IntelligenceService."""
@@ -112,6 +141,8 @@ def get_intelligence_service(
         audit_service=audit_service,
         rate_limiter=rate_limiter,
         turn_guard=turn_guard,
+        personality_service=personality_service,
+        rag_retrieval_service=rag_retrieval_service,
         max_history_messages=settings.LLM_MAX_HISTORY_MESSAGES,
     )
 

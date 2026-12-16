@@ -13,6 +13,7 @@ from app.modules.permissions.models import (
     ConversationAccessResource,
     MessageAccessResource,
     Role,
+    VerificationStatus,
     VisibilityScope,
 )
 
@@ -51,6 +52,11 @@ class CitationRecord(BaseModel):
     chunk_id: str
     title: str
     visibility_scope: VisibilityScope | None = None
+    chunk_index: int | None = None
+    epistemic_tier: EpistemicTier | None = None
+    verification_status: VerificationStatus | None = None
+    source_origin: str | None = None
+    score: float | None = None
 
     def to_access_resource(self) -> CitationAccessResource:
         """Convert to permissions-layer CitationAccessResource."""
